@@ -1,0 +1,52 @@
+import Link from "next/link";
+import type { SiteSettings } from "@/lib/settings";
+
+export function Footer({ s }: { s: SiteSettings }) {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="mt-24 bg-wine text-ivory/90">
+      <div className="container-page grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <p className="font-serif text-3xl text-ivory">{s.brandName}</p>
+          <p className="mt-3 max-w-xs text-sm leading-6 text-ivory/75">{s.tagline}</p>
+        </div>
+        <div>
+          <p className="eyebrow !text-rose">Shop</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/shop" className="hover:text-white">All products</Link></li>
+            <li><Link href="/shop?sort=newest" className="hover:text-white">New arrivals</Link></li>
+            <li><Link href="/size-guide" className="hover:text-white">Fit &amp; size guide</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="eyebrow !text-rose">Help</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/track" className="hover:text-white">Track your order</Link></li>
+            <li><Link href="/pages/shipping" className="hover:text-white">Shipping</Link></li>
+            <li><Link href="/pages/returns" className="hover:text-white">Returns &amp; exchanges</Link></li>
+            <li><Link href="/pages/contact" className="hover:text-white">Contact us</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="eyebrow !text-rose">Contact</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            {s.contactEmail && <li><a href={`mailto:${s.contactEmail}`} className="hover:text-white">{s.contactEmail}</a></li>}
+            {s.contactPhone && <li><a href={`tel:${s.contactPhone.replace(/\s/g, "")}`} className="hover:text-white">{s.contactPhone}</a></li>}
+            {s.whatsapp && <li><a href={`https://wa.me/${s.whatsapp.replace(/\D/g, "")}`} className="hover:text-white" rel="noopener noreferrer" target="_blank">WhatsApp us</a></li>}
+            {s.instagram && <li><a href={s.instagram} className="hover:text-white" rel="noopener noreferrer" target="_blank">Instagram</a></li>}
+          </ul>
+        </div>
+      </div>
+      <div className="border-t border-ivory/15">
+        <div className="container-page flex flex-col gap-3 py-6 text-xs text-ivory/60 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {year} {s.brandName}. All rights reserved.</p>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            <li><Link href="/pages/privacy" className="hover:text-white">Privacy</Link></li>
+            <li><Link href="/pages/terms" className="hover:text-white">Terms</Link></li>
+            <li><Link href="/pages/about" className="hover:text-white">Our story</Link></li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}

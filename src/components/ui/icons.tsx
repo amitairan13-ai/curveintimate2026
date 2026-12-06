@@ -1,0 +1,12 @@
+type P = { className?: string };
+const base = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+export const BagIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M6 7h12l1 13H5L6 7Z" /><path d="M9 7a3 3 0 0 1 6 0" /></svg>);
+export const SearchIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4-4" /></svg>);
+export const MenuIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M4 7h16M4 12h16M4 17h16" /></svg>);
+export const CloseIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M6 6l12 12M18 6 6 18" /></svg>);
+export const ChevronIcon = ({ className = "size-4" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="m9 6 6 6-6 6" /></svg>);
+export const TruckIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="18" r="1.6" /><circle cx="17" cy="18" r="1.6" /></svg>);
+export const RulerIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M3 16 16 3l5 5L8 21z" /><path d="m7 12 2 2M10 9l2 2M13 6l2 2" /></svg>);
+export const SwapIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M7 7h12l-3-3M17 17H5l3 3" /></svg>);
+export const LeafIcon = ({ className = "size-5" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15" /><path d="M5 19 13 11" /></svg>);
+export const LockIcon = ({ className = "size-4" }: P) => (<svg viewBox="0 0 24 24" className={className} {...base}><rect x="5" y="11" width="14" height="9" rx="1" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>);
