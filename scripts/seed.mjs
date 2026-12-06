@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import sharp from "sharp";
 
-const url = process.env.DATABASE_URL;
+import { resolveDatabaseUrl } from "../src/lib/database-url.mjs";
+const url = resolveDatabaseUrl(process.env)?.url;
 if (!url) { console.error("DATABASE_URL is not set"); process.exit(1); }
 const sql = postgres(url, { max: 1, onnotice: () => {} });
 const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? ".uploads");

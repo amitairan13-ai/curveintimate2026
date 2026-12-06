@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveDatabaseUrl } from "./database-url.mjs";
 
 /** Central, validated access to environment configuration. Never throws at import time. */
 function read(name: string): string | undefined {
@@ -8,9 +9,9 @@ function read(name: string): string | undefined {
 
 export const env = {
   get databaseUrl() {
-    const v = read("DATABASE_URL");
-    if (!v) throw new Error("DATABASE_URL is not configured");
-    return v;
+    const r = resolveDatabaseUrl(process.env);
+    if (!r) throw new Error("DATABASE_URL is not configured");
+    return r.url;
   },
   get sessionSecret() {
     const v = read("SESSION_SECRET");
@@ -25,8 +26,8 @@ export const env = {
   razorpayKeyId: () => read("RAZORPAY_KEY_ID"),
   razorpayKeySecret: () => read("RAZORPAY_KEY_SECRET"),
   razorpayWebhookSecret: () => read("RAZORPAY_WEBHOOK_SECRET"),
-  supabaseUrl: () => read("SUPABASE_URL")?.replace(/\/$/, ""),
-  supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
+  supabaseUrl: () => (read("SUPABASE_URL") ?? read("NEXT_PUBLIC_SUPABASE_URL"))?.replace(/\/$/, ""),
+  supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY") ?? read("SUPABASE_SECRET_KEY"),
   supabaseBucket: () => read("SUPABASE_BUCKET") ?? "product-images",
   uploadDir: () => read("UPLOAD_DIR") ?? ".uploads",
   cronSecret: () => read("CRON_SECRET"),

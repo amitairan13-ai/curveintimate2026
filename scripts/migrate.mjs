@@ -4,12 +4,21 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { resolveDatabaseUrl } from "../src/lib/database-url.mjs";
 
-const url = process.env.DATABASE_URL;
+let url;
+try {
+  const r = resolveDatabaseUrl(process.env);
+  url = r?.url;
+  if (r) console.log(`[migrate] using database setting ${r.source}`);
+} catch (e) {
+  console.error(`[migrate] ${e.message}`);
+  process.exit(1);
+}
 if (!url) {
   // On Vercel a missing database setting must stop the deploy, not ship a broken store.
   if (process.env.REQUIRE_DATABASE === "1" || process.env.VERCEL_ENV === "production") {
-    console.error("[migrate] DATABASE_URL is not set. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.");
+    console.error("[migrate] DATABASE_URL is not set for this deployment. In Vercel → this project → Settings → Environment Variables, add DATABASE_URL (Supabase → Connect → Transaction pooler, port 6543) with the Production box ticked, then redeploy.");
     process.exit(1);
   }
   console.warn("[migrate] DATABASE_URL is not set — skipping migrations.");

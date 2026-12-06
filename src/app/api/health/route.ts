@@ -3,8 +3,9 @@ import { sql } from "@/lib/db";
 
 /** Names the failure class (never secrets) so the owner can fix configuration without a developer. */
 function diagnose(err: unknown): { problem: string; fix: string } {
-  const e = err as { code?: string; message?: string };
+  const e = err as { name?: string; code?: string; message?: string };
   const msg = String(e?.message ?? "");
+  if (e?.name === "DatabaseUrlError") return { problem: String(e.code), fix: msg };
   if (/DATABASE_URL is not configured/.test(msg)) return { problem: "database_url_missing", fix: "Add DATABASE_URL in Vercel → Settings → Environment Variables, then redeploy." };
   if (e?.code === "28P01" || /password authentication failed/i.test(msg)) return { problem: "wrong_password", fix: "The database password inside DATABASE_URL is wrong. Copy it again from Supabase (or reset it there), update DATABASE_URL, then redeploy." };
   if (e?.code === "ENOTFOUND" || e?.code === "EAI_AGAIN") return { problem: "host_not_found", fix: "The address in DATABASE_URL is wrong. Copy the 'Transaction pooler' URI from Supabase → Connect." };
