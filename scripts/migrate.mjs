@@ -35,13 +35,13 @@ if (directRef) {
   console.log("[migrate] DATABASE_URL is Supabase's 'Direct connection' link, which Vercel can't reach. Finding this project's Transaction pooler…");
   const found = await findPooler(url);
   if (!found) {
-    console.error("[migrate] Couldn't find the Transaction pooler for this project.");
+    console.error("[migrate] Couldn't find the Transaction pooler for this project (answers above).");
     console.error("[migrate] How to fix: In Supabase → Connect → Connection String, change 'Method' to 'Transaction pooler', copy that link (port 6543), put it in DATABASE_URL with your password, and redeploy.");
     process.exit(1);
   }
   if (found.error) {
     const { problem, fix } = explainDatabaseError(found.error);
-    console.error(`[migrate] Found the pooler at ${found.host}, but the database refused the login (${problem}).`);
+    console.error(`[migrate] Found the pooler at ${found.host}, but the database refused the login (${problem}): ${found.error.message}`);
     console.error(`[migrate] How to fix: ${fix}`);
     process.exit(1);
   }
@@ -53,31 +53,43 @@ if (directRef) {
 }
 
 /**
- * Tries every pooler location in parallel. A location that doesn't host this project answers
- * "tenant or user not found"; the right one either accepts the login or rejects the password.
+ * Tries every pooler location in parallel and only trusts definite answers: a successful login,
+ * or a "password authentication failed" (which means this location does host the project).
+ * Anything else (unknown tenant, refused, reset, timeout) means "not here".
  * @param {string} directUrl
+ * @returns {Promise<{ host: string, url: string, error?: any } | undefined>}
  */
 async function findPooler(directUrl) {
-  const attempts = poolerCandidates(directUrl).map(async (candidate) => {
-    const host = new URL(candidate).hostname;
-    const probe = postgres(candidate, { max: 1, prepare: false, connect_timeout: 15, onnotice: () => {} });
-    try {
-      await probe`SELECT 1`;
-      return { host, url: candidate };
-    } catch (error) {
-      if (/tenant or user not found/i.test(error.message) || ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "CONNECT_TIMEOUT", "ETIMEDOUT"].includes(error.code)) {
-        throw error; // not this location
+  const results = await Promise.all(
+    poolerCandidates(directUrl).map(async (candidate) => {
+      const host = new URL(candidate).hostname;
+      const probe = postgres(candidate, { max: 1, prepare: false, connect_timeout: 15, onnotice: () => {} });
+      try {
+        await probe`SELECT 1`;
+        return { host, url: candidate, ok: true };
+      } catch (error) {
+        return { host, url: candidate, ok: false, error };
+      } finally {
+        await probe.end({ timeout: 2 }).catch(() => {});
       }
-      return { host, url: candidate, error };
-    } finally {
-      await probe.end({ timeout: 2 }).catch(() => {});
-    }
-  });
-  try {
-    return await Promise.any(attempts);
-  } catch {
-    return undefined;
+    }),
+  );
+  const success = results.find((r) => r.ok);
+  if (success) return { host: success.host, url: success.url };
+  const auth = results.find((r) => r.error?.code === "28P01" || /password authentication failed/i.test(r.error?.message ?? ""));
+  if (auth) return { host: auth.host, url: auth.url, error: auth.error };
+  // Show each distinct answer once, rarest first: the odd one out is usually the real location.
+  const seen = new Map();
+  for (const r of results) {
+    const key = `${r.error?.code ?? "?"}: ${String(r.error?.message ?? "").slice(0, 160)}`;
+    const entry = seen.get(key) ?? { host: r.host, count: 0 };
+    entry.count++;
+    seen.set(key, entry);
   }
+  for (const [msg, { host, count }] of [...seen].sort((a, b) => a[1].count - b[1].count).slice(0, 6)) {
+    console.error(`[migrate]   ${host}${count > 1 ? ` (+${count - 1} more)` : ""} → ${msg}`);
+  }
+  return undefined;
 }
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
