@@ -4,13 +4,13 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { resolveDatabaseUrl } from "../src/lib/database-url.mjs";
+import { describeDatabaseUrl, directConnectionProblem, explainDatabaseError, resolveDatabaseUrl } from "../src/lib/database-url.mjs";
 
 let url;
 try {
   const r = resolveDatabaseUrl(process.env);
   url = r?.url;
-  if (r) console.log(`[migrate] using database setting ${r.source}`);
+  if (r) console.log(`[migrate] using ${r.source} → ${describeDatabaseUrl(r.url)}`);
 } catch (e) {
   console.error(`[migrate] ${e.message}`);
   process.exit(1);
@@ -25,8 +25,14 @@ if (!url) {
   process.exit(0);
 }
 
+const direct = directConnectionProblem(url);
+if (direct) {
+  console.error(`[migrate] ${direct}`);
+  process.exit(1);
+}
+
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
-const sql = postgres(url, { max: 1, onnotice: () => {}, prepare: false });
+const sql = postgres(url, { max: 1, onnotice: () => {}, prepare: false, connect_timeout: 20 });
 
 try {
   // One transaction with a transaction-scoped lock: safe behind connection poolers (Supabase/Neon
@@ -50,7 +56,9 @@ try {
   });
   console.log(applied ? `[migrate] ${applied} migration(s) applied` : "[migrate] database is up to date");
 } catch (err) {
-  console.error("[migrate] failed:", err.message);
+  const { problem, fix } = explainDatabaseError(err);
+  console.error(`[migrate] failed (${problem}): ${err.message}`);
+  console.error(`[migrate] How to fix: ${fix}`);
   process.exitCode = 1;
 } finally {
   await sql.end({ timeout: 5 });

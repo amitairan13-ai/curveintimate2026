@@ -46,3 +46,51 @@ export function resolveDatabaseUrl(env) {
   }
   return undefined;
 }
+
+/**
+ * Describes a database URL without its password, for logs.
+ * @param {string} url
+ */
+export function describeDatabaseUrl(url) {
+  try {
+    const u = new URL(url);
+    return `${u.hostname}:${u.port || "5432"} as ${decodeURIComponent(u.username) || "(no user)"}`;
+  } catch {
+    return "(unreadable)";
+  }
+}
+
+/**
+ * Supabase's "Direct connection" host (db.<ref>.supabase.co) is IPv6-only and unreachable from
+ * Vercel, so a build would just hang. Returns a plain-language warning, or undefined.
+ * @param {string} url
+ */
+export function directConnectionProblem(url) {
+  try {
+    const u = new URL(url);
+    if (/^db\.[a-z0-9]+\.supabase\.co$/i.test(u.hostname)) {
+      return "This is Supabase's 'Direct connection' link, which Vercel can't reach. In Supabase → Connect, choose 'Transaction pooler' instead (host ends in pooler.supabase.com, port 6543), put that in DATABASE_URL and redeploy.";
+    }
+  } catch {}
+  return undefined;
+}
+
+/**
+ * Turns a connection error into a plain-language problem and fix. Never includes secrets.
+ * @param {unknown} err
+ * @returns {{ problem: string, fix: string }}
+ */
+export function explainDatabaseError(err) {
+  const e = /** @type {{ name?: string, code?: string, message?: string }} */ (err ?? {});
+  const msg = String(e.message ?? "");
+  if (e.name === "DatabaseUrlError") return { problem: String(e.code), fix: msg };
+  if (/DATABASE_URL is not configured/.test(msg)) return { problem: "database_url_missing", fix: "Add DATABASE_URL in Vercel → Settings → Environment Variables (tick Production), then redeploy." };
+  if (e.code === "28P01" || /password authentication failed/i.test(msg)) return { problem: "wrong_password", fix: "The database password inside DATABASE_URL is wrong. Copy it again from Supabase (or reset it there), update DATABASE_URL, then redeploy." };
+  if (e.code === "ENOTFOUND" || e.code === "EAI_AGAIN") return { problem: "host_not_found", fix: "The address in DATABASE_URL is wrong. Copy the 'Transaction pooler' URI from Supabase → Connect." };
+  if (e.code === "ENETUNREACH" || e.code === "EHOSTUNREACH" || e.code === "ECONNREFUSED") return { problem: "unreachable", fix: "The database address can't be reached from Vercel. Use the 'Transaction pooler' URI from Supabase → Connect (port 6543), not 'Direct connection'." };
+  if (/tenant or user not found/i.test(msg)) return { problem: "wrong_user", fix: "The user name in DATABASE_URL doesn't match the pooler. Copy the full 'Transaction pooler' URI from Supabase → Connect (user looks like postgres.<project-id>)." };
+  if (e.code === "ERR_INVALID_URL" || /Invalid URL/i.test(msg)) return { problem: "invalid_url", fix: "DATABASE_URL isn't a valid URL. If your password has special characters like @ # / ?, reset it in Supabase to letters and numbers only." };
+  if (e.code === "CONNECT_TIMEOUT" || e.code === "ETIMEDOUT" || /timeout/i.test(msg)) return { problem: "timeout", fix: "The database didn't answer. Check the Supabase project isn't paused, and that DATABASE_URL is the 'Transaction pooler' link (port 6543)." };
+  if (e.code === "42P01") return { problem: "tables_missing", fix: "Tables were not created. Redeploy in Vercel (Deployments → ⋯ → Redeploy); setup runs during the build." };
+  return { problem: "unknown", fix: "Copy the 'Transaction pooler' link again from Supabase → Connect, update DATABASE_URL in Vercel, and redeploy. If it still fails, send the error line above to your developer." };
+}
