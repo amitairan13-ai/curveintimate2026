@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { env, razorpayEnabled } from "@/lib/env";
 import { sql } from "@/lib/db";
+import { getCustomer, rememberCheckoutDetails } from "@/lib/customer-auth";
 import { CheckoutError, placeOrder, releaseExpiredReservations } from "@/lib/orders";
 import { createRazorpayOrder } from "@/lib/razorpay";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -36,7 +37,12 @@ export async function POST(req: Request) {
   await releaseExpiredReservations().catch((e) => console.error("[checkout] release failed", e));
 
   try {
-    const order = await placeOrder(input);
+    const customer = await getCustomer();
+    const order = await placeOrder(input, { customerId: customer?.id });
+    if (customer && !order.existing) {
+      // Best effort: fill in saved details the customer hasn't set yet. Never blocks the order.
+      await rememberCheckoutDetails(customer, input.customer).catch((e) => console.error("[checkout] save details failed", e));
+    }
     if (order.paymentMethod === "cod") {
       return NextResponse.json({ orderId: order.id, orderNumber: order.orderNumber, next: "confirmation" });
     }

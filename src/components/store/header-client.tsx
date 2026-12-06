@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCartCount } from "@/components/cart/cart-store";
-import { BagIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/ui/icons";
+import { BagIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
 
 export function BagLink() {
   const count = useCartCount();
@@ -51,7 +51,7 @@ export function Search() {
   );
 }
 
-export function MobileMenu({ nav, brandName }: { nav: { href: string; label: string }[]; brandName: string }) {
+export function MobileMenu({ nav, brandName, customerName }: { nav: { href: string; label: string }[]; brandName: string; customerName: string | null }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const [lastPath, setLastPath] = useState(pathname);
@@ -79,6 +79,13 @@ export function MobileMenu({ nav, brandName }: { nav: { href: string; label: str
               <span className="font-serif text-2xl text-wine">{brandName}</span>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-11 items-center justify-center" aria-label="Close menu"><CloseIcon /></button>
             </div>
+            <Link href="/account" className="mb-6 flex items-center gap-3 rounded-sm bg-white px-4 py-3">
+              <UserIcon className="size-6 text-plum" />
+              <span>
+                <span className="block font-medium">{customerName ? `Hi, ${customerName}` : "Sign in / Sign up"}</span>
+                <span className="block text-xs text-muted">{customerName ? "My orders & saved details" : "Track orders, faster checkout"}</span>
+              </span>
+            </Link>
             <ul className="space-y-1 text-lg">
               <li><Link href="/shop" className="block py-3 border-b border-line">Shop all</Link></li>
               {nav.map((n) => (<li key={n.href}><Link href={n.href} className="block py-3 border-b border-line">{n.label}</Link></li>))}
@@ -93,3 +100,16 @@ export function MobileMenu({ nav, brandName }: { nav: { href: string; label: str
   );
 }
 
+
+export function AccountLink({ customerName }: { customerName: string | null }) {
+  return (
+    <Link
+      href="/account"
+      className="inline-flex h-11 items-center justify-center gap-2 px-2 hover:text-plum"
+      aria-label={customerName ? `My account (${customerName})` : "Sign in or create an account"}
+    >
+      <UserIcon className="size-6" />
+      <span className="hidden text-[13px] font-medium lg:inline">{customerName ? `Hi, ${customerName}` : "Sign in"}</span>
+    </Link>
+  );
+}

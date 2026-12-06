@@ -66,7 +66,7 @@ const RESERVATION_MINUTES = 30;
  * update (so two shoppers can never buy the last item twice), and is idempotent on idempotencyKey
  * (double-clicks and retries return the same order instead of creating duplicates).
  */
-export async function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
+export async function placeOrder(input: CheckoutInput, opts: { customerId?: string | null } = {}): Promise<PlacedOrder> {
   const db = sql();
   const settings = await getSettings();
 
@@ -108,11 +108,12 @@ export async function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
       const [order] = await tx`
         INSERT INTO orders (order_number, idempotency_key, status, payment_method, payment_status,
           customer_name, customer_email, customer_phone, address_line1, address_line2, city, state, pincode,
-          subtotal, shipping_fee, cod_fee, total, customer_note, reserved_until)
+          subtotal, shipping_fee, cod_fee, total, customer_note, reserved_until, customer_id)
         VALUES (${orderNumber}, ${input.idempotencyKey}, ${status}, ${input.paymentMethod}, 'pending',
           ${c.name}, ${c.email}, ${c.phone}, ${c.address1}, ${c.address2}, ${c.city}, ${c.state}, ${c.pincode},
           ${totals.subtotal}, ${totals.shipping}, ${totals.cod}, ${totals.total}, ${c.note},
-          ${status === "pending_payment" ? tx`now() + make_interval(mins => ${RESERVATION_MINUTES})` : null})
+          ${status === "pending_payment" ? tx`now() + make_interval(mins => ${RESERVATION_MINUTES})` : null},
+          ${opts.customerId ?? null})
         RETURNING id, order_number, total, payment_method, status, razorpay_order_id`;
 
       for (const l of quote) {

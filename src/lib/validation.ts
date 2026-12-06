@@ -39,3 +39,37 @@ export const checkoutSchema = z.object({
   idempotencyKey: z.string().min(16).max(64).regex(/^[A-Za-z0-9_-]+$/),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+const phoneOptional = z
+  .string()
+  .transform((s) => s.replace(/[\s-]/g, "").replace(/^(\+91|91|0)(?=\d{10}$)/, ""))
+  .pipe(z.union([z.literal(""), z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number")]));
+
+export const passwordSchema = z
+  .string()
+  .min(8, "Use at least 8 characters")
+  .max(200, "Password is too long");
+
+export const signUpSchema = z.object({
+  name: z.string().trim().min(2, "Please enter your name").max(100),
+  email: z.string().trim().toLowerCase().email("Please enter a valid email").max(160),
+  phone: phoneOptional,
+  password: passwordSchema,
+});
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(2, "Please enter your name").max(100),
+  phone: phoneOptional,
+  address1: z.string().trim().max(200),
+  address2: z.string().trim().max(200),
+  city: z.string().trim().max(80),
+  state: z.union([z.literal(""), z.enum(INDIAN_STATES)], { message: "Please choose your state" }),
+  pincode: z.union([z.literal(""), z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit PIN code")]),
+});
+
+/** First message per field, for showing next to inputs. */
+export function fieldErrors(error: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) out[String(issue.path[0] ?? "form")] ??= issue.message;
+  return out;
+}

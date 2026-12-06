@@ -34,7 +34,7 @@ function newKey() {
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function CheckoutForm({ states, onlineEnabled, codEnabled }: { states: string[]; onlineEnabled: boolean; codEnabled: boolean }) {
+export function CheckoutForm({ states, onlineEnabled, codEnabled, prefill }: { states: string[]; onlineEnabled: boolean; codEnabled: boolean; prefill?: Partial<Fields> }) {
   const router = useRouter();
   const lines = useCart();
   const [f, setF] = useState<Fields>(EMPTY);
@@ -50,9 +50,13 @@ export function CheckoutForm({ states, onlineEnabled, codEnabled }: { states: st
   const idemKey = useMemo(() => (typeof window === "undefined" ? "" : newKey()), [cartKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    try { const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null"); if (d && typeof d === "object") setF({ ...EMPTY, ...d }); } catch { /* ignore */ }
+    // Saved account details first, then anything typed earlier in this visit (non-empty values only).
+    let draft: Partial<Fields> = {};
+    try { const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null"); if (d && typeof d === "object") draft = d; } catch { /* ignore */ }
+    const typed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => k in EMPTY && typeof v === "string" && v.trim() !== ""));
+    setF({ ...EMPTY, ...(prefill ?? {}), ...typed });
     setHydrated(true);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- load once on mount
   useEffect(() => { if (hydrated) try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(f)); } catch { /* ignore */ } }, [f, hydrated]);
 
   const codTooLarge = quote ? quote.rules.codMaxOrder > 0 && quote.totals.total > quote.rules.codMaxOrder : false;

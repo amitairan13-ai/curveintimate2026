@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { Category } from "@/lib/types";
-import { BagLink, MobileMenu, Search } from "./header-client";
+import { AccountLink, BagLink, MobileMenu, Search } from "./header-client";
 
-export function Header({ brandName, announcement, categories }: { brandName: string; announcement: string; categories: Category[] }) {
+export function Header({ brandName, announcement, categories, customerName }: { brandName: string; announcement: string; categories: Category[]; customerName: string | null }) {
   const nav = categories.slice(0, 6).map((c) => ({ href: `/c/${c.slug}`, label: c.name }));
   return (
     <>
@@ -12,7 +12,7 @@ export function Header({ brandName, announcement, categories }: { brandName: str
       )}
       <header className="sticky top-0 z-40 border-b border-line bg-ivory/95 backdrop-blur supports-[backdrop-filter]:bg-ivory/85">
         <div className="container-page flex h-16 items-center justify-between gap-4">
-          <MobileMenu nav={nav} brandName={brandName} />
+          <MobileMenu nav={nav} brandName={brandName} customerName={customerName} />
           <Link href="/" className="font-serif text-2xl tracking-wide text-wine md:text-[28px]" aria-label={`${brandName} home`}>
             {brandName}
           </Link>
@@ -27,6 +27,7 @@ export function Header({ brandName, announcement, categories }: { brandName: str
           </nav>
           <div className="flex items-center gap-1">
             <Search />
+            <AccountLink customerName={customerName} />
             <BagLink />
           </div>
         </div>
