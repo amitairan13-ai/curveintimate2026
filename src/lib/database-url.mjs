@@ -43,6 +43,12 @@ export function relatedSettingNames(env) {
     .sort();
 }
 
+/** @param {string} host */
+function isLocalHost(host) {
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host.endsWith(".local") ||
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || !host.includes(".");
+}
+
 /**
  * Finds and cleans the database URL. Returns undefined when none is set.
  * @param {Record<string, string | undefined>} env
@@ -70,6 +76,11 @@ export function resolveDatabaseUrl(env) {
     // would be rejected by the server. Keep only sslmode.
     for (const key of [...parsed.searchParams.keys()]) {
       if (key !== "sslmode") parsed.searchParams.delete(key);
+    }
+    // Hosted databases (Supabase, Neon, …) require encrypted connections; Supabase's pooler refuses
+    // plain ones with ESSLREQUIRED. Ask for SSL unless the owner chose a mode or it's a local database.
+    if (!parsed.searchParams.has("sslmode") && !isLocalHost(parsed.hostname)) {
+      parsed.searchParams.set("sslmode", "require");
     }
     return { url: parsed.toString(), source: name };
   }
@@ -154,6 +165,7 @@ export function explainDatabaseError(err) {
   if (e.code === "ENOTFOUND" || e.code === "EAI_AGAIN") return { problem: "host_not_found", fix: "The address in DATABASE_URL is wrong. Copy the 'Transaction pooler' URI from Supabase → Connect." };
   if (e.code === "ENETUNREACH" || e.code === "EHOSTUNREACH" || e.code === "ECONNREFUSED") return { problem: "unreachable", fix: "The database address can't be reached from Vercel. Use the 'Transaction pooler' URI from Supabase → Connect (port 6543), not 'Direct connection'." };
   if (/tenant or user not found/i.test(msg)) return { problem: "wrong_user", fix: "The user name in DATABASE_URL doesn't match the pooler. Copy the full 'Transaction pooler' URI from Supabase → Connect (user looks like postgres.<project-id>)." };
+  if (e.code === "ESSLREQUIRED" || /SSL connection is required/i.test(msg)) return { problem: "ssl_required", fix: "The database requires an encrypted connection. Add ?sslmode=require to the end of DATABASE_URL and redeploy." };
   if (e.code === "ERR_INVALID_URL" || /Invalid URL/i.test(msg)) return { problem: "invalid_url", fix: "DATABASE_URL isn't a valid URL. If your password has special characters like @ # / ?, reset it in Supabase to letters and numbers only." };
   if (e.code === "CONNECT_TIMEOUT" || e.code === "ETIMEDOUT" || /timeout/i.test(msg)) return { problem: "timeout", fix: "The database didn't answer. Check the Supabase project isn't paused, and that DATABASE_URL is the 'Transaction pooler' link (port 6543)." };
   if (e.code === "42P01") return { problem: "tables_missing", fix: "Tables were not created. Redeploy in Vercel (Deployments → ⋯ → Redeploy); setup runs during the build." };
