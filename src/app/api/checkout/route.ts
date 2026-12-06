@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
     for (const issue of parsed.error.issues) {
-      const key = issue.path[0] === "customer" ? String(issue.path[1]) : String(issue.path[0]);
+      const key = String((issue.path[0] === "customer" ? issue.path[1] : issue.path[0]) ?? "form");
       fieldErrors[key] ??= issue.message;
     }
     return NextResponse.json({ error: "Please check the highlighted fields.", fieldErrors }, { status: 422 });
