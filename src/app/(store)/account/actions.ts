@@ -37,7 +37,7 @@ export async function signInAction(_: FormState, fd: FormData): Promise<FormStat
     return { error: "We couldn't sign you in right now. Please try again in a moment.", values };
   }
   if (!session) return { error: "Incorrect email or password.", values };
-  await createCustomerSession(session);
+  if (!(await startSession(session))) return { error: "We couldn't sign you in right now. Please try again in a moment.", values };
   redirect(safeNext(fd.get("next")));
 }
 
@@ -57,12 +57,23 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
     console.error("[account] sign up failed:", err);
     return { error: "We couldn't create your account right now. Please try again in a moment.", values };
   }
-  await createCustomerSession(session);
+  if (!(await startSession(session))) return { ok: "Your account was created. Please sign in.", values };
   redirect(safeNext(fd.get("next")));
 }
 
+/** Never let a cookie/config problem turn into an error page. */
+async function startSession(s: { id: string; token_version: number }): Promise<boolean> {
+  try {
+    await createCustomerSession(s);
+    return true;
+  } catch (err) {
+    console.error("[account] could not start session:", err);
+    return false;
+  }
+}
+
 export async function signOutAction() {
-  await destroyCustomerSession();
+  await destroyCustomerSession().catch((err) => console.error("[account] sign out failed:", err));
   redirect("/");
 }
 

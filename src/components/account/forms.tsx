@@ -91,6 +91,7 @@ export function SignUpForm({ next }: { next: string }) {
       <Field name="phone" label="Mobile number (optional)" type="tel" state={state} autoComplete="tel-national" inputMode="numeric" maxLength={16} hint="For delivery updates. 10-digit Indian mobile." />
       <PasswordField name="password" label="Password" state={state} autoComplete="new-password" hint="At least 8 characters." />
       <FormError state={state} />
+      <FormOk state={state} />
       <Submit>Create account</Submit>
       <p className="text-center text-sm text-muted">
         Already have an account? <Link href={`/account/login${next !== "/account" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-plum underline underline-offset-2">Sign in</Link>
