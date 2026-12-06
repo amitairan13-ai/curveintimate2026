@@ -19,26 +19,29 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "db", 
 const sql = postgres(url, { max: 1, onnotice: () => {}, prepare: false });
 
 try {
-  await sql`SELECT pg_advisory_lock(726354)`;
-  await sql`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-  const done = new Set((await sql`SELECT name FROM schema_migrations`).map((r) => r.name));
-  const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
-  let applied = 0;
-  for (const file of files) {
-    if (done.has(file)) continue;
-    const body = await readFile(path.join(dir, file), "utf8");
-    await sql.begin(async (tx) => {
+  // One transaction with a transaction-scoped lock: safe behind connection poolers (Supabase/Neon
+  // port 6543), where a session lock could stay held on a pooled connection and block future deploys.
+  // Either every pending migration applies, or none do.
+  const applied = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(726354)`;
+    await tx`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
+    const done = new Set((await tx`SELECT name FROM schema_migrations`).map((r) => r.name));
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+    let count = 0;
+    for (const file of files) {
+      if (done.has(file)) continue;
+      const body = await readFile(path.join(dir, file), "utf8");
       await tx.unsafe(body);
       await tx`INSERT INTO schema_migrations (name) VALUES (${file})`;
-    });
-    console.log(`[migrate] applied ${file}`);
-    applied++;
-  }
+      console.log(`[migrate] applied ${file}`);
+      count++;
+    }
+    return count;
+  });
   console.log(applied ? `[migrate] ${applied} migration(s) applied` : "[migrate] database is up to date");
 } catch (err) {
   console.error("[migrate] failed:", err.message);
   process.exitCode = 1;
 } finally {
-  await sql`SELECT pg_advisory_unlock(726354)`.catch(() => {});
   await sql.end({ timeout: 5 });
 }

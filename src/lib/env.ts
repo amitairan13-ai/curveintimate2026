@@ -22,7 +22,6 @@ export const env = {
   },
   adminEmail: () => read("ADMIN_EMAIL")?.toLowerCase(),
   adminPassword: () => read("ADMIN_PASSWORD"),
-  siteUrl: () => (read("NEXT_PUBLIC_SITE_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
   razorpayKeyId: () => read("RAZORPAY_KEY_ID"),
   razorpayKeySecret: () => read("RAZORPAY_KEY_SECRET"),
   razorpayWebhookSecret: () => read("RAZORPAY_WEBHOOK_SECRET"),

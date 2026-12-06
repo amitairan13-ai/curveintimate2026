@@ -1,10 +1,11 @@
+import { siteUrl } from "@/lib/site-url";
 import type { MetadataRoute } from "next";
 import { sql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const base = siteUrl();
   const fixed: MetadataRoute.Sitemap = [{ url: `${base}/` }, { url: `${base}/shop` }, { url: `${base}/size-guide` }];
   try {
     const [products, cats, pages] = await Promise.all([

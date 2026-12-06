@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Inter } from "next/font/google";
 import "./globals.css";
@@ -5,10 +6,10 @@ import "./globals.css";
 const display = Cormorant_Garamond({ variable: "--font-display", subsets: ["latin"], weight: ["400", "500", "600"], display: "swap" });
 const body = Inter({ variable: "--font-body", subsets: ["latin"], display: "swap" });
 
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(siteUrl()),
   title: { default: "Curve Intimate — Lingerie for every curve", template: "%s · Curve Intimate" },
   description: "Comfortable, size-inclusive lingerie with honest fit guidance. Bras, panties, sleepwear and sets — delivered across India.",
   openGraph: { type: "website", siteName: "Curve Intimate", locale: "en_IN" },
