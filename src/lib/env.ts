@@ -1,5 +1,5 @@
 import "server-only";
-import { resolveDatabaseUrl } from "./database-url.mjs";
+import { normalizeSupabaseUrl, resolveDatabaseUrl } from "./database-url.mjs";
 
 /** Central, validated access to environment configuration. Never throws at import time. */
 function read(name: string): string | undefined {
@@ -26,7 +26,7 @@ export const env = {
   razorpayKeyId: () => read("RAZORPAY_KEY_ID"),
   razorpayKeySecret: () => read("RAZORPAY_KEY_SECRET"),
   razorpayWebhookSecret: () => read("RAZORPAY_WEBHOOK_SECRET"),
-  supabaseUrl: () => (read("SUPABASE_URL") ?? read("NEXT_PUBLIC_SUPABASE_URL"))?.replace(/\/$/, ""),
+  supabaseUrl: () => normalizeSupabaseUrl(read("SUPABASE_URL") ?? read("NEXT_PUBLIC_SUPABASE_URL")),
   supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY") ?? read("SUPABASE_SECRET_KEY"),
   supabaseBucket: () => read("SUPABASE_BUCKET") ?? "product-images",
   uploadDir: () => read("UPLOAD_DIR") ?? ".uploads",

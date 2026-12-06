@@ -94,3 +94,22 @@ export function explainDatabaseError(err) {
   if (e.code === "42P01") return { problem: "tables_missing", fix: "Tables were not created. Redeploy in Vercel (Deployments → ⋯ → Redeploy); setup runs during the build." };
   return { problem: "unknown", fix: "Copy the 'Transaction pooler' link again from Supabase → Connect, update DATABASE_URL in Vercel, and redeploy. If it still fails, send the error line above to your developer." };
 }
+
+/**
+ * Normalises the Supabase project URL. Accepts what people commonly paste instead:
+ * the S3 endpoint (https://<ref>.storage.supabase.co/storage/v1/s3), any path, a bare ref.
+ * @param {string | undefined} raw
+ */
+export function normalizeSupabaseUrl(raw) {
+  let v = raw?.trim().replace(/^["']|["']$/g, "");
+  if (!v) return undefined;
+  if (/^[a-z0-9]{20}$/i.test(v)) return `https://${v.toLowerCase()}.supabase.co`;
+  if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+  try {
+    const u = new URL(v);
+    const host = u.hostname.replace(/\.storage\.supabase\.co$/i, ".supabase.co");
+    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ""}`;
+  } catch {
+    return undefined;
+  }
+}
