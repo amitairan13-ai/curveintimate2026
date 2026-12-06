@@ -54,8 +54,8 @@ export function resolveDatabaseUrl(env) {
     if (!v) continue;
     // People often paste the value with quotes or as `DATABASE_URL=...`.
     v = v.replace(/^DATABASE_URL\s*=\s*/i, "").replace(/^["']|["']$/g, "").trim();
-    if (/\[YOUR-PASSWORD\]|YOUR[-_ ]PASSWORD/i.test(v)) {
-      throw new DatabaseUrlError("password_placeholder", `${name} still contains the [YOUR-PASSWORD] placeholder. Replace it (including the square brackets) with your real Supabase database password.`);
+    if (/YOUR[-_ A-Z]*PASSWORD/i.test(v)) {
+      throw new DatabaseUrlError("password_placeholder", `${name} still contains the [YOUR-PASSWORD] placeholder text. Replace it (including the square brackets) with your real Supabase database password.`);
     }
     let parsed;
     try {
@@ -91,17 +91,53 @@ export function describeDatabaseUrl(url) {
 
 /**
  * Supabase's "Direct connection" host (db.<ref>.supabase.co) is IPv6-only and unreachable from
- * Vercel, so a build would just hang. Returns a plain-language warning, or undefined.
+ * Vercel. Returns the project ref when the URL uses it, else undefined.
  * @param {string} url
  */
-export function directConnectionProblem(url) {
+export function supabaseDirectRef(url) {
   try {
-    const u = new URL(url);
-    if (/^db\.[a-z0-9]+\.supabase\.co$/i.test(u.hostname)) {
-      return "This is Supabase's 'Direct connection' link, which Vercel can't reach. In Supabase → Connect, choose 'Transaction pooler' instead (host ends in pooler.supabase.com, port 6543), put that in DATABASE_URL and redeploy.";
+    const m = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(new URL(url).hostname);
+    return m ? m[1].toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Regions where Supabase runs its shared pooler (Supavisor). */
+export const SUPABASE_POOLER_REGIONS = [
+  "ap-south-1", "ap-southeast-1", "ap-southeast-2", "ap-northeast-1", "ap-northeast-2",
+  "us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
+  "eu-west-1", "eu-west-2", "eu-west-3", "eu-central-1", "eu-central-2", "eu-north-1",
+];
+
+/**
+ * Every possible Transaction pooler URL for a Direct connection URL, keeping its password.
+ * @param {string} url
+ * @returns {string[]}
+ */
+export function poolerCandidates(url) {
+  const ref = supabaseDirectRef(url);
+  if (!ref) return [];
+  const out = [];
+  for (const cluster of ["aws-0", "aws-1"]) {
+    for (const region of SUPABASE_POOLER_REGIONS) {
+      out.push(withPoolerHost(url, { ref, host: `${cluster}-${region}.pooler.supabase.com`, port: 6543 }));
     }
-  } catch {}
-  return undefined;
+  }
+  return out;
+}
+
+/**
+ * Rewrites a Direct connection URL to a known pooler host.
+ * @param {string} url
+ * @param {{ ref: string, host: string, port: number }} pooler
+ */
+export function withPoolerHost(url, pooler) {
+  const u = new URL(url);
+  u.hostname = pooler.host;
+  u.port = String(pooler.port);
+  u.username = `postgres.${pooler.ref}`;
+  return u.toString();
 }
 
 /**

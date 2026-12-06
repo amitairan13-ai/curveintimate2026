@@ -1,5 +1,6 @@
 import "server-only";
-import { normalizeSupabaseUrl, resolveDatabaseUrl } from "./database-url.mjs";
+import { normalizeSupabaseUrl, resolveDatabaseUrl, supabaseDirectRef, withPoolerHost } from "./database-url.mjs";
+import pooler from "./generated/db-pooler.json";
 
 /** Central, validated access to environment configuration. Never throws at import time. */
 function read(name: string): string | undefined {
@@ -11,6 +12,11 @@ export const env = {
   get databaseUrl() {
     const r = resolveDatabaseUrl(process.env);
     if (!r) throw new Error("DATABASE_URL is not configured");
+    // If the owner pasted Supabase's Direct connection link, use the pooler the build found for it.
+    const p = pooler as { ref?: string; host?: string; port?: number };
+    if (p.ref && p.host && p.port && supabaseDirectRef(r.url) === p.ref) {
+      return withPoolerHost(r.url, { ref: p.ref, host: p.host, port: p.port });
+    }
     return r.url;
   },
   get sessionSecret() {

@@ -1,10 +1,10 @@
 // Applies db/migrations/*.sql in order, each in its own transaction, exactly once.
 // Safe to run on every deploy: concurrent runs are serialised with an advisory lock.
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
-import { describeDatabaseUrl, directConnectionProblem, explainDatabaseError, relatedSettingNames, resolveDatabaseUrl } from "../src/lib/database-url.mjs";
+import { describeDatabaseUrl, explainDatabaseError, poolerCandidates, relatedSettingNames, resolveDatabaseUrl, supabaseDirectRef } from "../src/lib/database-url.mjs";
 
 let url;
 try {
@@ -28,10 +28,56 @@ if (!url) {
   process.exit(0);
 }
 
-const direct = directConnectionProblem(url);
-if (direct) {
-  console.error(`[migrate] ${direct}`);
-  process.exit(1);
+const directRef = supabaseDirectRef(url);
+if (directRef) {
+  // Vercel can't reach Supabase's IPv6-only Direct connection host. Find this project's
+  // Transaction pooler instead, and record its address (never the password) for the app.
+  console.log("[migrate] DATABASE_URL is Supabase's 'Direct connection' link, which Vercel can't reach. Finding this project's Transaction pooler…");
+  const found = await findPooler(url);
+  if (!found) {
+    console.error("[migrate] Couldn't find the Transaction pooler for this project.");
+    console.error("[migrate] How to fix: In Supabase → Connect → Connection String, change 'Method' to 'Transaction pooler', copy that link (port 6543), put it in DATABASE_URL with your password, and redeploy.");
+    process.exit(1);
+  }
+  if (found.error) {
+    const { problem, fix } = explainDatabaseError(found.error);
+    console.error(`[migrate] Found the pooler at ${found.host}, but the database refused the login (${problem}).`);
+    console.error(`[migrate] How to fix: ${fix}`);
+    process.exit(1);
+  }
+  url = found.url;
+  const generated = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "generated");
+  await mkdir(generated, { recursive: true });
+  await writeFile(path.join(generated, "db-pooler.json"), JSON.stringify({ ref: directRef, host: found.host, port: 6543 }) + "\n");
+  console.log(`[migrate] using Transaction pooler ${found.host}:6543 (saved for the live site)`);
+}
+
+/**
+ * Tries every pooler location in parallel. A location that doesn't host this project answers
+ * "tenant or user not found"; the right one either accepts the login or rejects the password.
+ * @param {string} directUrl
+ */
+async function findPooler(directUrl) {
+  const attempts = poolerCandidates(directUrl).map(async (candidate) => {
+    const host = new URL(candidate).hostname;
+    const probe = postgres(candidate, { max: 1, prepare: false, connect_timeout: 15, onnotice: () => {} });
+    try {
+      await probe`SELECT 1`;
+      return { host, url: candidate };
+    } catch (error) {
+      if (/tenant or user not found/i.test(error.message) || ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "CONNECT_TIMEOUT", "ETIMEDOUT"].includes(error.code)) {
+        throw error; // not this location
+      }
+      return { host, url: candidate, error };
+    } finally {
+      await probe.end({ timeout: 2 }).catch(() => {});
+    }
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return undefined;
+  }
 }
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
