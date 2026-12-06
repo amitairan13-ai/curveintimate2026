@@ -20,19 +20,37 @@ export async function putObject(folder: string, ext: string, body: Buffer, conte
   if (storageDriver() === "supabase") {
     const base = env.supabaseUrl()!;
     const bucket = env.supabaseBucket();
-    const res = await fetch(`${base}/storage/v1/object/${bucket}/${name}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.supabaseServiceKey()}`,
-        "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "x-upsert": "false",
-      },
-      body: new Uint8Array(body),
-      signal: AbortSignal.timeout(30_000),
-    });
+    const key = env.supabaseServiceKey()!;
+    const upload = () =>
+      fetch(`${base}/storage/v1/object/${bucket}/${name}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "x-upsert": "false",
+        },
+        body: new Uint8Array(body),
+        signal: AbortSignal.timeout(30_000),
+      });
+    let res = await upload();
+    let text = res.ok ? "" : await res.text().catch(() => "");
+    if (!res.ok && /bucket not found/i.test(text)) {
+      // First upload on a fresh Supabase project: create the public bucket, then retry once.
+      await fetch(`${base}/storage/v1/bucket`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, apikey: key, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: bucket, name: bucket, public: true }),
+        signal: AbortSignal.timeout(15_000),
+      }).catch(() => undefined);
+      res = await upload();
+      text = res.ok ? "" : await res.text().catch(() => "");
+    }
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
+      if (res.status === 401 || res.status === 403 || /invalid|jwt|signature/i.test(text)) {
+        throw new Error("Photo storage rejected the key. Check SUPABASE_SERVICE_ROLE_KEY in Vercel (use the service_role / secret key from the same Supabase project).");
+      }
       throw new Error(`Storage upload failed (${res.status}): ${text.slice(0, 200)}`);
     }
     return `${base}/storage/v1/object/public/${bucket}/${name}`;
