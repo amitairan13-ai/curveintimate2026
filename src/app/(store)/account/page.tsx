@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PasswordForm, ProfileForm } from "@/components/account/forms";
 import { getCustomer, listCustomerOrders } from "@/lib/customer-auth";
+import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/types";
 import { INDIAN_STATES } from "@/lib/validation";
@@ -33,6 +34,16 @@ export default async function AccountPage() {
           <button className="btn-ghost">Sign out</button>
         </form>
       </div>
+
+      {me.email === env.adminEmail() && (
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border border-plum bg-white p-5">
+          <div>
+            <p className="font-medium">You&apos;re the store owner</p>
+            <p className="text-sm text-muted">This is your shopper account. Products, photos, stock and orders are managed in the owner dashboard.</p>
+          </div>
+          <a href="/admin/login" className="btn-primary">Open owner dashboard</a>
+        </div>
+      )}
 
       <section className="mt-10 bg-white p-6 sm:p-8" aria-labelledby="orders-h">
         <h2 id="orders-h" className="text-sm font-semibold uppercase tracking-widest">My orders</h2>

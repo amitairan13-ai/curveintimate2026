@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/admin/logi
       <form action={doLogin} className="card-admin w-full max-w-sm space-y-5">
         <div>
           <p className="font-serif text-3xl text-wine">Curve Intimate</p>
-          <p className="mt-1 text-sm text-muted">Store admin</p>
+          <p className="mt-1 text-sm text-muted">Owner dashboard: use the ADMIN_EMAIL and ADMIN_PASSWORD saved in Vercel.</p>
         </div>
         <div><label htmlFor="email" className="field-label">Email</label><input id="email" name="email" type="email" required autoComplete="username" className="input" /></div>
         <div><label htmlFor="password" className="field-label">Password</label><input id="password" name="password" type="password" required autoComplete="current-password" className="input" /></div>
