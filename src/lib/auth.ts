@@ -57,32 +57,70 @@ export async function requireAdmin(): Promise<AdminSession> {
   return admin;
 }
 
+type AdminRow = { id: string; email: string; token_version: number };
+export type LoginResult =
+  | { ok: true; admin: AdminRow }
+  | { ok: false; reason: "bad" | "not_configured" | "email_mismatch" | "password_mismatch" };
+
+const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$" + "A".repeat(86) + "==";
+
 /**
- * Login. If no admin exists yet, the first login with ADMIN_EMAIL / ADMIN_PASSWORD from the
- * environment creates the owner account (so the owner never has to touch a database).
+ * Owner login.
+ *  - First login: ADMIN_EMAIL / ADMIN_PASSWORD from Vercel create the owner account, so the owner
+ *    never touches a database. Until an owner exists, failures say exactly what doesn't match.
+ *  - Recovery: ADMIN_EMAIL / ADMIN_PASSWORD always work for that email, and reset its password.
+ *    Whoever controls the hosting settings controls the store anyway; this means a forgotten
+ *    password is never a lock-out.
  */
-export async function login(emailRaw: string, password: string): Promise<{ id: string; email: string; token_version: number } | null> {
+export async function login(emailRaw: string, password: string): Promise<LoginResult> {
   const email = emailRaw.trim().toLowerCase();
-  const db = sql();
-  const existing = await db<{ id: string; email: string; password_hash: string; token_version: number }[]>`
-    SELECT id, email, password_hash, token_version FROM admin_users WHERE email = ${email}`;
-  if (existing[0]) {
-    return (await verifyPassword(password, existing[0].password_hash)) ? existing[0] : null;
-  }
-  const [{ count }] = await db<{ count: number }[]>`SELECT count(*)::int AS count FROM admin_users`;
   const bootEmail = env.adminEmail();
   const bootPassword = env.adminPassword();
-  if (count === 0 && bootEmail && bootPassword && email === bootEmail && password === bootPassword) {
-    const hash = await hashPassword(password);
-    const rows = await db<{ id: string; email: string; token_version: number }[]>`
+  // Phones sometimes add a trailing space; the Vercel value is already trimmed.
+  const matchesBoot = Boolean(bootEmail && bootPassword && email === bootEmail && (password === bootPassword || password.trim() === bootPassword));
+  const db = sql();
+
+  const existing = await db<(AdminRow & { password_hash: string })[]>`
+    SELECT id, email, password_hash, token_version FROM admin_users WHERE email = ${email}`;
+  if (existing[0]) {
+    const a = existing[0];
+    if (await verifyPassword(password, a.password_hash)) return { ok: true, admin: { id: a.id, email: a.email, token_version: a.token_version } };
+    if (matchesBoot) {
+      const hash = await hashPassword(bootPassword!);
+      const rows = await db<AdminRow[]>`
+        UPDATE admin_users SET password_hash = ${hash}, token_version = token_version + 1
+        WHERE id = ${a.id} RETURNING id, email, token_version`;
+      if (rows[0]) return { ok: true, admin: rows[0] };
+    }
+    return { ok: false, reason: "bad" };
+  }
+
+  const [{ count }] = await db<{ count: number }[]>`SELECT count(*)::int AS count FROM admin_users`;
+  if (count === 0) {
+    if (!bootEmail || !bootPassword) return { ok: false, reason: "not_configured" };
+    if (email !== bootEmail) {
+      await verifyPassword(password, DUMMY_HASH);
+      return { ok: false, reason: "email_mismatch" };
+    }
+    if (!matchesBoot) return { ok: false, reason: "password_mismatch" };
+    const hash = await hashPassword(bootPassword);
+    const rows = await db<AdminRow[]>`
       INSERT INTO admin_users (email, password_hash) VALUES (${email}, ${hash})
       ON CONFLICT (email) DO NOTHING
       RETURNING id, email, token_version`;
-    return rows[0] ?? null;
+    if (rows[0]) return { ok: true, admin: rows[0] };
+    // Two first logins raced: the other one created the owner. Sign in normally.
+    return login(emailRaw, password);
   }
   // Equalise timing with the hash path to avoid revealing which emails exist.
-  await verifyPassword(password, "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$" + "A".repeat(86) + "==");
-  return null;
+  await verifyPassword(password, DUMMY_HASH);
+  return { ok: false, reason: "bad" };
+}
+
+/** Whether the owner login is ready, for /api/health. No secrets. */
+export async function ownerLoginStatus(): Promise<{ owner_account: "created" | "not_created_yet"; admin_email_set: boolean; admin_password_set: boolean }> {
+  const [{ count }] = await sql()<{ count: number }[]>`SELECT count(*)::int AS count FROM admin_users`;
+  return { owner_account: count > 0 ? "created" : "not_created_yet", admin_email_set: Boolean(env.adminEmail()), admin_password_set: Boolean(env.adminPassword()) };
 }
 
 export async function changePassword(adminId: string, current: string, next: string): Promise<boolean> {

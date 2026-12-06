@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { normalizeSupabaseUrl, resolveDatabaseUrl, supabaseDirectRef, withPoolerHost } from "./database-url.mjs";
 import pooler from "./generated/db-pooler.json";
 
@@ -7,6 +8,8 @@ function read(name: string): string | undefined {
   const v = process.env[name];
   return v && v.trim() !== "" ? v.trim() : undefined;
 }
+
+let warnedSecret = false;
 
 export const env = {
   get databaseUrl() {
@@ -23,6 +26,13 @@ export const env = {
     const v = read("SESSION_SECRET");
     if (v && v.length >= 32) return v;
     if (process.env.NODE_ENV === "production") {
+      // Missing or too short: derive a stable secret from the database URL (which contains the
+      // database password, so it is equally private) instead of breaking every login.
+      const db = resolveDatabaseUrl(process.env)?.url;
+      if (db) {
+        if (!warnedSecret) { warnedSecret = true; console.warn("[env] SESSION_SECRET is missing or shorter than 32 characters; using a secret derived from DATABASE_URL. Set SESSION_SECRET in Vercel for best practice."); }
+        return createHash("sha256").update(`curveintimate-session:${v ?? ""}:${db}`).digest("base64url");
+      }
       throw new Error("SESSION_SECRET must be set to at least 32 characters in production");
     }
     return "dev-only-insecure-session-secret-change-me-please";
