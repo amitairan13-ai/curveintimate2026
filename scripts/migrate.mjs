@@ -8,7 +8,7 @@ import postgres from "postgres";
 const url = process.env.DATABASE_URL;
 if (!url) {
   // On Vercel a missing database setting must stop the deploy, not ship a broken store.
-  if (process.env.REQUIRE_DATABASE === "1" || process.env.VERCEL === "1") {
+  if (process.env.REQUIRE_DATABASE === "1" || process.env.VERCEL_ENV === "production") {
     console.error("[migrate] DATABASE_URL is not set. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.");
     process.exit(1);
   }
