@@ -14,13 +14,42 @@ export class DatabaseUrlError extends Error {
   }
 }
 
+const norm = (/** @type {string} */ n) => n.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const KNOWN = new Set(DATABASE_URL_NAMES.map(norm));
+const PG_VALUE = /^\s*["']?(DATABASE_URL\s*=\s*)?postgres(ql)?:\/\//i;
+
+/**
+ * Setting names to try, in order: the exact known names, then misspelled variants of them
+ * ("database_url", "DATABASE URL "), then any setting whose value is a postgres:// link.
+ * @param {Record<string, string | undefined>} env
+ */
+function candidateNames(env) {
+  const keys = Object.keys(env);
+  const out = [...DATABASE_URL_NAMES];
+  for (const k of keys) if (!out.includes(k) && KNOWN.has(norm(k))) out.push(k);
+  for (const k of keys) if (!out.includes(k) && PG_VALUE.test(env[k] ?? "")) out.push(k);
+  return out;
+}
+
+/**
+ * Names (never values) of settings that look related to the database or Supabase, so a build log
+ * can show what Vercel actually passed in.
+ * @param {Record<string, string | undefined>} env
+ */
+export function relatedSettingNames(env) {
+  return Object.keys(env)
+    .filter((k) => /DATA|BASE|POSTGRES|SUPA|DB|PG|URL|ADMIN|SESSION/i.test(k) && !/^(npm_|VERCEL_|NEXT_RUNTIME|NODE_|PATH$|PWD$|HOME$|INIT_CWD)/.test(k))
+    .map((k) => `${JSON.stringify(k)}${(env[k] ?? "").trim() ? "" : " (empty)"}`)
+    .sort();
+}
+
 /**
  * Finds and cleans the database URL. Returns undefined when none is set.
  * @param {Record<string, string | undefined>} env
  * @returns {{ url: string, source: string } | undefined}
  */
 export function resolveDatabaseUrl(env) {
-  for (const name of DATABASE_URL_NAMES) {
+  for (const name of candidateNames(env)) {
     let v = env[name]?.trim();
     if (!v) continue;
     // People often paste the value with quotes or as `DATABASE_URL=...`.
