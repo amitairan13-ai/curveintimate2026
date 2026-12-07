@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
   changePasswordAction,
+  savePreferencesAction,
   saveProfileAction,
   signInAction,
   signUpAction,
@@ -90,6 +91,10 @@ export function SignUpForm({ next }: { next: string }) {
       <Field name="email" label="Email" type="email" state={state} autoComplete="email" required inputMode="email" maxLength={160} />
       <Field name="phone" label="Mobile number (optional)" type="tel" state={state} autoComplete="tel-national" inputMode="numeric" maxLength={16} hint="For delivery updates. 10-digit Indian mobile." />
       <PasswordField name="password" label="Password" state={state} autoComplete="new-password" hint="At least 8 characters." />
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" name="marketing" className="mt-0.5 size-4 accent-plum" />
+        <span>Send me offers, new arrivals and updates by email, SMS or WhatsApp. <span className="text-muted">Unsubscribe anytime.</span></span>
+      </label>
       <FormError state={state} />
       <FormOk state={state} />
       <Submit>Create account</Submit>
@@ -139,6 +144,22 @@ export function PasswordForm() {
       <FormError state={state} />
       <FormOk state={state} />
       <Submit className="btn-secondary">Change password</Submit>
+    </form>
+  );
+}
+
+export function PreferencesForm({ email, phone, hasPhone }: { email: boolean; phone: boolean; hasPhone: boolean }) {
+  const [state, action] = useActionState(savePreferencesAction, {});
+  return (
+    <form action={action} className="space-y-4">
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="pref_email" defaultChecked={email} className="mt-0.5 size-4 accent-plum" />
+        <span>Offers &amp; updates by <b>email</b></span></label>
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="pref_phone" defaultChecked={phone} disabled={!hasPhone} className="mt-0.5 size-4 accent-plum" />
+        <span>Offers &amp; updates by <b>SMS / WhatsApp</b>{!hasPhone && <span className="block text-xs text-muted">Add your mobile number above first.</span>}</span></label>
+      <p className="text-xs text-muted">Order updates (confirmation, shipping, delivery) are always sent.</p>
+      <FormError state={state} />
+      <FormOk state={state} />
+      <Submit className="btn-secondary">Save preferences</Submit>
     </form>
   );
 }

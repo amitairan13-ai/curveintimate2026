@@ -14,6 +14,7 @@ import {
   updateProfile,
 } from "@/lib/customer-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { setPreferences, subscribe } from "@/lib/subscribers";
 import { fieldErrors, passwordSchema, profileSchema, signUpSchema } from "@/lib/validation";
 
 export type FormState = { error?: string; errors?: Record<string, string>; ok?: string; values?: Record<string, string> };
@@ -52,6 +53,11 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   let session;
   try {
     session = await signUp(parsed.data);
+    if (fd.get("marketing") === "on") {
+      // Consent is optional and must never block the account being created.
+      await subscribe({ email: parsed.data.email, phone: parsed.data.phone, name: parsed.data.name, emailOptIn: true, phoneOptIn: true, source: "signup", customerId: session.id, ip: await clientIp() })
+        .catch((e) => console.error("[account] subscribe failed:", e));
+    }
   } catch (err) {
     if (err instanceof AccountError) return { errors: { email: err.message }, values };
     console.error("[account] sign up failed:", err);
@@ -108,4 +114,16 @@ export async function changePasswordAction(_: FormState, fd: FormData): Promise<
   if (ok === null) return { error: "Couldn't change your password right now. Please try again." };
   if (!ok) return { errors: { current: "Your current password is incorrect." } };
   return { ok: "Password changed. Other devices have been signed out." };
+}
+
+export async function savePreferencesAction(_: FormState, fd: FormData): Promise<FormState> {
+  const c = await getCustomer();
+  if (!c) return { error: "Please sign in again." };
+  try {
+    await setPreferences(c, { email: fd.get("pref_email") === "on", phone: fd.get("pref_phone") === "on" }, await clientIp());
+    return { ok: "Your message preferences are saved." };
+  } catch (err) {
+    console.error("[account] preferences failed:", err);
+    return { error: "Couldn't save just now. Please try again." };
+  }
 }

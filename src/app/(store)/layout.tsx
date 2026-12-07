@@ -2,6 +2,8 @@ import { Header } from "@/components/store/header";
 import { Footer } from "@/components/store/footer";
 import { Toaster } from "@/components/ui/toast";
 import { getSettings } from "@/lib/settings";
+import { GoogleAnalytics } from "@/components/analytics/google-analytics";
+import { env } from "@/lib/env";
 import { listCategories } from "@/lib/catalog";
 import { getCustomer } from "@/lib/customer-auth";
 
@@ -22,6 +24,7 @@ export default async function StoreLayout({ children }: LayoutProps<"/">) {
       <main id="main" className="min-h-[60vh]">{children}</main>
       <Footer s={settings} />
       <Toaster />
+      {(settings.gaMeasurementId || env.gaId()) && <GoogleAnalytics id={(settings.gaMeasurementId || env.gaId() || "").toUpperCase()} />}
     </>
   );
 }

@@ -5,6 +5,7 @@ import { formatINR } from "@/lib/money";
 import { getOrder, maskPhone } from "@/lib/order-view";
 import { getSettings } from "@/lib/settings";
 import { STATUS_LABEL } from "@/lib/types";
+import { PurchaseEvent } from "@/components/analytics/purchase-event";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false, follow: false } };
 
@@ -18,6 +19,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
 
   return (
     <div className="container-page max-w-3xl py-12 sm:py-16">
+      {isNew && !awaiting && o.status !== "cancelled" && (
+        <PurchaseEvent orderNumber={o.order_number} total={o.total} shipping={o.shipping_fee}
+          items={o.items.map((it) => ({ id: it.product_id ?? it.sku, name: it.name, variant: [it.size, it.color].filter(Boolean).join(" / "), price: it.unit_price, quantity: it.quantity }))} />
+      )}
       <div className="text-center">
         <p className="eyebrow">Order {o.order_number}</p>
         <h1 className="mt-3 font-serif text-4xl text-wine sm:text-5xl">

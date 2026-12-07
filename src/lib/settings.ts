@@ -29,7 +29,25 @@ export const settingsSchema = z.object({
   deliveryDays: z.string().trim().max(60).default("3–7 business days"),
   returnsSummary: z.string().trim().max(300).default("Size exchange within 7 days on unworn items with tags. Panties and swimwear bottoms are non-returnable for hygiene reasons."),
   lowStockThreshold: z.number().int().min(0).max(1000).default(3),
+  // Operations
+  /** Google Analytics 4 measurement ID, e.g. G-ABC123XYZ. Empty = analytics off. */
+  gaMeasurementId: z.string().trim().toUpperCase().max(20).refine((v) => v === "" || /^G-[A-Z0-9]{4,15}$/.test(v), "Use the GA4 Measurement ID, which looks like G-XXXXXXXXXX").default(""),
+  /** Comma-separated emails that get alerts (new orders, favourites, low ratings). */
+  teamEmails: z.string().trim().max(500).default(""),
+  notifyFavourites: z.boolean().default(true),
+  feedbackDelayDays: z.number().int().min(0).max(14).default(1),
+  // Business details shown in the footer (Consumer Protection (E-Commerce) Rules, 2020)
+  legalName: z.string().trim().max(120).default(""),
+  gstin: z.string().trim().toUpperCase().max(15).refine((v) => v === "" || /^[0-9]{2}[A-Z0-9]{13}$/.test(v), "GSTIN is 15 characters, e.g. 27ABCDE1234F1Z5").default(""),
+  grievanceName: z.string().trim().max(80).default(""),
+  grievanceEmail: z.string().trim().max(120).default(""),
+  grievancePhone: z.string().trim().max(30).default(""),
 });
+
+/** Valid emails from the comma/space separated team list. */
+export function teamEmailList(s: Pick<SiteSettings, "teamEmails">): string[] {
+  return [...new Set(s.teamEmails.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 20);
+}
 
 export type SiteSettings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: SiteSettings = settingsSchema.parse({});

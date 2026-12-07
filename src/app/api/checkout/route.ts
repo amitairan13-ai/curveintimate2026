@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { orderConfirmedNotifications } from "@/lib/order-notifications";
 import { env, razorpayEnabled } from "@/lib/env";
 import { sql } from "@/lib/db";
 import { getCustomer, rememberCheckoutDetails } from "@/lib/customer-auth";
@@ -7,6 +8,7 @@ import { createRazorpayOrder } from "@/lib/razorpay";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { checkoutSchema } from "@/lib/validation";
+import { subscribe } from "@/lib/subscribers";
 
 export async function POST(req: Request) {
   let json: unknown;
@@ -39,11 +41,17 @@ export async function POST(req: Request) {
   try {
     const customer = await getCustomer();
     const order = await placeOrder(input, { customerId: customer?.id });
+    if (input.marketing && !order.existing) {
+      const ip = await clientIp();
+      after(() => subscribe({ email: input.customer.email, phone: input.customer.phone, name: input.customer.name, emailOptIn: true, phoneOptIn: true, source: "checkout", customerId: customer?.id, ip })
+        .catch((e) => console.error("[checkout] subscribe failed", e)));
+    }
     if (customer && !order.existing) {
       // Best effort: fill in saved details the customer hasn't set yet. Never blocks the order.
       await rememberCheckoutDetails(customer, input.customer).catch((e) => console.error("[checkout] save details failed", e));
     }
     if (order.paymentMethod === "cod") {
+      if (!order.existing) after(() => orderConfirmedNotifications(order.id));
       return NextResponse.json({ orderId: order.id, orderNumber: order.orderNumber, next: "confirmation" });
     }
     if (order.status !== "pending_payment") {

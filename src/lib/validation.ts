@@ -37,6 +37,8 @@ export const checkoutSchema = z.object({
   items: cartSchema,
   paymentMethod: z.enum(["cod", "razorpay"]),
   idempotencyKey: z.string().min(16).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  /** Customer ticked "send me offers & updates" (never pre-ticked). */
+  marketing: z.boolean().default(false),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 

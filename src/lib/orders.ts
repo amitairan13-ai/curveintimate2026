@@ -1,4 +1,5 @@
 import "server-only";
+import { orderConfirmedNotifications, orderStatusNotifications } from "./order-notifications";
 import { sql, type Tx } from "./db";
 import { computeTotals } from "./cart-math";
 import { getSettings } from "./settings";
@@ -66,7 +67,7 @@ const RESERVATION_MINUTES = 30;
  * update (so two shoppers can never buy the last item twice), and is idempotent on idempotencyKey
  * (double-clicks and retries return the same order instead of creating duplicates).
  */
-export async function placeOrder(input: CheckoutInput, opts: { customerId?: string | null } = {}): Promise<PlacedOrder> {
+export async function placeOrder(input: Omit<CheckoutInput, "marketing">, opts: { customerId?: string | null } = {}): Promise<PlacedOrder> {
   const db = sql();
   const settings = await getSettings();
 
@@ -179,6 +180,16 @@ export async function releaseExpiredReservations(): Promise<number> {
  * order is flagged 'payment_review' so the owner can refund — money is never silently lost.
  */
 export async function markOrderPaid(razorpayOrderId: string, paymentId: string, source: string): Promise<{ orderNumber: string; status: OrderStatus } | null> {
+  const r = await markOrderPaidTx(razorpayOrderId, paymentId, source);
+  if (r) {
+    // Confirmation email + team alert. Idempotent, so the browser callback and webhook can both call it.
+    const [o] = await sql()`SELECT id FROM orders WHERE razorpay_order_id = ${razorpayOrderId}`;
+    if (o) await orderConfirmedNotifications(o.id);
+  }
+  return r;
+}
+
+async function markOrderPaidTx(razorpayOrderId: string, paymentId: string, source: string): Promise<{ orderNumber: string; status: OrderStatus } | null> {
   return sql().begin(async (tx) => {
     const [o] = await tx`SELECT id, order_number, status, payment_status, stock_released FROM orders WHERE razorpay_order_id = ${razorpayOrderId} FOR UPDATE`;
     if (!o) return null;
@@ -232,9 +243,11 @@ export class ReopenStockError extends Error {}
  * so stock can never be counted twice.
  */
 export async function updateOrderStatus(orderId: string, status: OrderStatus, actor: string, opts: { note?: string; trackingUrl?: string; paymentStatus?: "pending" | "paid" | "failed" | "refunded" } = {}) {
+  let previous = "";
   await sql().begin(async (tx) => {
     const [o] = await tx`SELECT id, status, stock_released FROM orders WHERE id = ${orderId} FOR UPDATE`;
     if (!o) throw new Error("Order not found");
+    previous = o.status;
     if (RELEASES_STOCK.includes(status)) {
       await restoreStock(tx, orderId);
     } else if (o.stock_released) {
@@ -257,4 +270,6 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus, ac
       await tx`INSERT INTO order_events (order_id, status, note, actor) VALUES (${orderId}, ${status}, ${opts.note ?? ""}, ${actor})`;
     }
   });
+  // Shipped / delivered emails and the feedback request. Never throws.
+  if (previous !== status) await orderStatusNotifications(orderId, status);
 }

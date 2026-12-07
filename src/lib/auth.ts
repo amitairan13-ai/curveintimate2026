@@ -9,7 +9,7 @@ import { hashPassword, verifyPassword } from "./password";
 export const SESSION_COOKIE = "ci_admin";
 const MAX_AGE = 60 * 60 * 24 * 7;
 
-export type AdminSession = { id: string; email: string; name: string };
+export type AdminSession = { id: string; email: string; name: string; role: "owner" | "staff" };
 
 const key = () => new TextEncoder().encode(env.sessionSecret);
 
@@ -40,11 +40,13 @@ export async function getAdmin(): Promise<AdminSession | null> {
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     if (!payload.sub) return null;
-    const rows = await sql()<{ id: string; email: string; name: string; token_version: number }[]>`
-      SELECT id, email, name, token_version FROM admin_users WHERE id = ${payload.sub}`;
+    const rows = await sql()<{ id: string; email: string; name: string; token_version: number; role: "owner" | "staff" }[]>`
+      SELECT id, email, name, token_version, role FROM admin_users WHERE id = ${payload.sub}`;
     const admin = rows[0];
     if (!admin || admin.token_version !== payload.v) return null;
-    return { id: admin.id, email: admin.email, name: admin.name };
+    // The ADMIN_EMAIL account is always the owner, whatever the table says.
+    const role = admin.role === "staff" && admin.email !== env.adminEmail() ? "staff" : "owner";
+    return { id: admin.id, email: admin.email, name: admin.name, role };
   } catch {
     return null;
   }
@@ -54,6 +56,13 @@ export async function getAdmin(): Promise<AdminSession | null> {
 export async function requireAdmin(): Promise<AdminSession> {
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
+  return admin;
+}
+
+/** For owner-only areas (team, settings). Staff are sent back to the dashboard. */
+export async function requireOwner(): Promise<AdminSession> {
+  const admin = await requireAdmin();
+  if (admin.role !== "owner") redirect("/admin?denied=1");
   return admin;
 }
 

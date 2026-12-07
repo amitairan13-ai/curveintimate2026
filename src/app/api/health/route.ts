@@ -16,6 +16,8 @@ export async function GET() {
       session_secret: secret ? "set" : "missing (using a fallback, logins still work)",
       photo_storage: storageDriver() === "supabase" ? "supabase" : process.env.VERCEL ? "NOT SET UP: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel" : "local disk",
       database_setting: env.databaseUrl ? "set" : "missing",
+      email_sending: env.resendApiKey() && env.emailFrom() ? "set" : "NOT SET UP: add RESEND_API_KEY and EMAIL_FROM in Vercel (emails wait in a queue until then)",
+      cron_secret: env.cronSecret() ? "set" : "optional (daily job still runs)",
     };
     return NextResponse.json({ ok: true, db: "up", setup }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

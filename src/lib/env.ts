@@ -47,6 +47,12 @@ export const env = {
   supabaseBucket: () => read("SUPABASE_BUCKET") ?? "product-images",
   uploadDir: () => read("UPLOAD_DIR") ?? ".uploads",
   cronSecret: () => read("CRON_SECRET"),
+  /** Email sending (resend.com). Without a key, emails wait in the outbox and alerts stay in the dashboard. */
+  resendApiKey: () => read("RESEND_API_KEY"),
+  /** e.g. "Curve Intimate <hello@curveintimate.com>" — the domain must be verified in Resend. */
+  emailFrom: () => read("EMAIL_FROM"),
+  /** Optional fallback for the Google Analytics ID set in Admin → Settings. */
+  gaId: () => read("NEXT_PUBLIC_GA_ID"),
 };
 
 export function razorpayEnabled() {

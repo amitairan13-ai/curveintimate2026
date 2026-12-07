@@ -2,12 +2,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { discountPercent, formatINR } from "@/lib/money";
 import type { ProductCard as Card } from "@/lib/types";
+import { FavouriteButton } from "./favourite-button";
 
 export function ProductCard({ p, priority = false }: { p: Card; priority?: boolean }) {
   const off = discountPercent(p.price, p.mrp);
   const soldOut = p.sizes.length > 0 && p.in_stock_sizes.length === 0;
   return (
-    <Link href={`/p/${p.slug}`} className="group block">
+    <div className="group relative">
+    <FavouriteButton variant="card" item={{ productId: p.id, slug: p.slug, name: p.name, image: p.image, price: p.price }} />
+    <Link href={`/p/${p.slug}`} className="block">
       <div className="relative aspect-[3/4] overflow-hidden bg-sand">
         {p.image ? (
           <>
@@ -44,6 +47,7 @@ export function ProductCard({ p, priority = false }: { p: Card; priority?: boole
         )}
       </div>
     </Link>
+    </div>
   );
 }
 

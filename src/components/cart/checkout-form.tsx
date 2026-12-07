@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/money";
 import { LockIcon } from "@/components/ui/icons";
 import { cart, useCart } from "./cart-store";
 import { useQuote } from "./use-quote";
+import { rupees, trackEcommerce } from "@/components/analytics/track";
 
 type Fields = { name: string; email: string; phone: string; address1: string; address2: string; city: string; state: string; pincode: string; note: string };
 const EMPTY: Fields = { name: "", email: "", phone: "", address1: "", address2: "", city: "", state: "", pincode: "", note: "" };
@@ -43,6 +44,7 @@ export function CheckoutForm({ states, onlineEnabled, codEnabled, prefill }: { s
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const { quote, error: quoteError, loading: quoteLoading, notices } = useQuote(lines, method);
 
   // A new idempotency key whenever the bag changes; reused on retries of the same bag.
@@ -57,6 +59,12 @@ export function CheckoutForm({ states, onlineEnabled, codEnabled, prefill }: { s
     setF({ ...EMPTY, ...(prefill ?? {}), ...typed });
     setHydrated(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- load once on mount
+  const [checkoutTracked, setCheckoutTracked] = useState(false);
+  useEffect(() => {
+    if (!hydrated || checkoutTracked || lines.length === 0) return;
+    setCheckoutTracked(true);
+    trackEcommerce("begin_checkout", lines.map((l) => ({ item_id: l.slug || l.variantId, item_name: l.name, item_variant: l.size, price: rupees(l.price), quantity: l.quantity })));
+  }, [hydrated, checkoutTracked, lines]);
   useEffect(() => { if (hydrated) try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(f)); } catch { /* ignore */ } }, [f, hydrated]);
 
   const codTooLarge = quote ? quote.rules.codMaxOrder > 0 && quote.totals.total > quote.rules.codMaxOrder : false;
@@ -87,7 +95,7 @@ export function CheckoutForm({ states, onlineEnabled, codEnabled, prefill }: { s
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer: f, items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })), paymentMethod: method, idempotencyKey: idemKey }),
+        body: JSON.stringify({ customer: f, items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })), paymentMethod: method, idempotencyKey: idemKey, marketing }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -173,6 +181,10 @@ export function CheckoutForm({ states, onlineEnabled, codEnabled, prefill }: { s
             <label htmlFor="f-note" className="field-label">Delivery note <span className="font-normal text-muted">(optional)</span></label>
             <textarea id="f-note" value={f.note} onChange={set("note")} rows={2} maxLength={500} className="input" />
           </div>
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-0.5 size-4 accent-plum" />
+            <span>Send me offers, new arrivals and updates by email, SMS or WhatsApp. <span className="text-muted">Unsubscribe anytime.</span></span>
+          </label>
         </fieldset>
         <fieldset>
           <legend className="mb-4 text-sm font-semibold uppercase tracking-widest">Payment</legend>

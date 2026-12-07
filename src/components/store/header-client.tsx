@@ -6,7 +6,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCartCount } from "@/components/cart/cart-store";
-import { BagIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
+import { BagIcon, CloseIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
+import { useFavourites } from "@/components/favourites/fav-store";
+
+export function FavLink() {
+  const count = useFavourites().length;
+  return (
+    <Link href="/wishlist" className="relative hidden size-11 items-center justify-center hover:text-plum sm:inline-flex" aria-label={`Favourites, ${count} saved`}>
+      <HeartIcon className="size-6" filled={count > 0} />
+      {count > 0 && <span className="absolute right-1 top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-plum px-1 text-[10px] font-semibold leading-[18px] text-white">{count > 99 ? "99+" : count}</span>}
+    </Link>
+  );
+}
 
 export function BagLink() {
   const count = useCartCount();
@@ -99,6 +110,7 @@ export function MobileMenu({ nav, brandName, customerName }: { nav: { href: stri
               <li><Link href="/shop" className="block py-3 border-b border-line">Shop all</Link></li>
               {nav.map((n) => (<li key={n.href}><Link href={n.href} className="block py-3 border-b border-line">{n.label}</Link></li>))}
               <li><Link href="/size-guide" className="block py-3 border-b border-line">Fit &amp; size guide</Link></li>
+              <li><Link href="/wishlist" className="block py-3 border-b border-line">My favourites</Link></li>
               <li><Link href="/track" className="block py-3 border-b border-line">Track order</Link></li>
               <li><Link href="/pages/contact" className="block py-3">Help &amp; contact</Link></li>
             </ul>

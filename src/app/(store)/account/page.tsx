@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PasswordForm, ProfileForm } from "@/components/account/forms";
+import { PasswordForm, PreferencesForm, ProfileForm } from "@/components/account/forms";
+import { getPreferences } from "@/lib/subscribers";
 import { getCustomer, listCustomerOrders } from "@/lib/customer-auth";
 import { env } from "@/lib/env";
 import { formatINR } from "@/lib/money";
@@ -20,6 +21,7 @@ export default async function AccountPage() {
     console.error("[account] orders unavailable:", err);
     return null;
   });
+  const prefs = await getPreferences(me.email).catch(() => ({ email: false, phone: false }));
   const first = me.name.split(" ")[0] || "there";
 
   return (
@@ -83,6 +85,13 @@ export default async function AccountPage() {
             states={[...INDIAN_STATES]}
             initial={{ name: me.name, phone: me.phone, address1: me.address.address1 ?? "", address2: me.address.address2 ?? "", city: me.address.city ?? "", state: me.address.state ?? "", pincode: me.address.pincode ?? "" }}
           />
+        </div>
+      </section>
+
+      <section className="mt-8 bg-white p-6 sm:p-8" aria-labelledby="prefs-h">
+        <h2 id="prefs-h" className="text-sm font-semibold uppercase tracking-widest">Messages from us</h2>
+        <div className="mt-5 max-w-lg">
+          <PreferencesForm email={prefs.email} phone={prefs.phone} hasPhone={!!me.phone} />
         </div>
       </section>
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Category } from "@/lib/types";
 import { BrandMark } from "@/components/brand";
-import { AccountLink, BagLink, MobileMenu, Search } from "./header-client";
+import { AccountLink, BagLink, FavLink, MobileMenu, Search } from "./header-client";
 
 export function Header({ brandName, announcement, categories, customerName }: { brandName: string; announcement: string; categories: Category[]; customerName: string | null }) {
   const nav = categories.slice(0, 6).map((c) => ({ href: `/c/${c.slug}`, label: c.name }));
@@ -29,6 +29,7 @@ export function Header({ brandName, announcement, categories, customerName }: { 
           </nav>
           <div className="flex items-center gap-1">
             <Search />
+            <FavLink />
             <AccountLink customerName={customerName} />
             <BagLink />
           </div>

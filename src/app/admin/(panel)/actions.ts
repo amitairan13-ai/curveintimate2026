@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { saveProduct, SaveError } from "@/lib/admin-products";
 import { audit } from "@/lib/audit";
-import { changePassword, destroySession, requireAdmin } from "@/lib/auth";
+import { changePassword, destroySession, requireAdmin, requireOwner, getAdmin } from "@/lib/auth";
+import { addStaff, removeStaff, TeamError } from "@/lib/team";
 import { sql } from "@/lib/db";
 import { ReopenStockError, updateOrderStatus } from "@/lib/orders";
 import { productInputSchema } from "@/lib/product-input";
@@ -191,7 +192,9 @@ export async function updateOrderAction(raw: unknown): Promise<ActionResult> {
 /* ---------------- Settings & pages ---------------- */
 
 export async function saveSettingsAction(raw: unknown): Promise<ActionResult> {
-  const admin = await requireAdmin();
+  const admin = await getAdmin();
+  if (!admin) return { ok: false, error: "Please log in again." };
+  if (admin.role !== "owner") return { ok: false, error: "Only the store owner can change settings." };
   const parsed = settingsSchema.safeParse(raw);
   if (!parsed.success) { const fe = zodErrors(parsed.error); return { ok: false, error: Object.values(fe)[0] ?? "Invalid settings", fieldErrors: fe }; }
   await saveSettings(parsed.data);
@@ -253,4 +256,35 @@ export async function saveStoreSizeChartAction(raw: unknown): Promise<ActionResu
     console.error("[saveStoreSizeChart]", err);
     return { ok: false, error: "Couldn't save the size chart. Please try again." };
   }
+}
+
+const staffSchema = z.object({ email: z.string().max(160), name: z.string().max(80).default(""), password: z.string().max(200) });
+
+export async function addStaffAction(raw: unknown): Promise<ActionResult> {
+  const admin = await requireOwner();
+  const parsed = staffSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Please fill in email and password." };
+  try {
+    const m = await addStaff(parsed.data);
+    await audit(admin.email, "team.add", "admin_user", m.email);
+  } catch (e) {
+    if (e instanceof TeamError) return { ok: false, error: e.message };
+    throw e;
+  }
+  revalidatePath("/admin/team");
+  return { ok: true, message: "Login created. Share the email and password with them privately — they can change the password under Account." };
+}
+
+export async function removeStaffAction(id: string): Promise<ActionResult> {
+  const admin = await requireOwner();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Not found." };
+  try {
+    const email = await removeStaff(id, admin.id);
+    await audit(admin.email, "team.remove", "admin_user", email);
+  } catch (e) {
+    if (e instanceof TeamError) return { ok: false, error: e.message };
+    throw e;
+  }
+  revalidatePath("/admin/team");
+  return { ok: true, message: "Removed — they are signed out." };
 }

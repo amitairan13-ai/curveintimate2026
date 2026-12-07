@@ -10,7 +10,9 @@ import { uploadImage } from "./upload";
 type TextKey = { [K in keyof SiteSettings]: SiteSettings[K] extends string ? K : never }[keyof SiteSettings];
 type MoneyKey = "shippingFee" | "freeShippingThreshold" | "codFee" | "codMaxOrder";
 
-export function SettingsForm({ initial, razorpay, storage }: { initial: SiteSettings; razorpay: boolean; storage: string }) {
+export type SystemStatus = { email: boolean; emailFrom: string; gaFromEnv: boolean; cronSecret: boolean; outboxPending: number; outboxFailed: number };
+
+export function SettingsForm({ initial, razorpay, storage, status }: { initial: SiteSettings; razorpay: boolean; storage: string; status: SystemStatus }) {
   const [s, setS] = useState(initial);
   const [money, setMoney] = useState<Record<MoneyKey, string>>({
     shippingFee: String(initial.shippingFee / 100), freeShippingThreshold: String(initial.freeShippingThreshold / 100),
@@ -107,10 +109,56 @@ export function SettingsForm({ initial, razorpay, storage }: { initial: SiteSett
           {text("businessAddress", "Business address", { max: 300, multiline: true })}
           <p className="text-xs text-muted">Photo storage: {storage === "supabase" ? "cloud (Supabase)" : "local disk"}</p>
         </section>
+        <section className="card-admin space-y-4">
+          <h2 className="font-semibold">Google Analytics</h2>
+          {text("gaMeasurementId", "GA4 Measurement ID", { max: 20, placeholder: "G-XXXXXXXXXX", hint: status.gaFromEnv && !s.gaMeasurementId ? "Using the ID set in your hosting settings. Enter one here to override it." : "Google Analytics → Admin → Data streams → your website → Measurement ID. Visitors are asked for consent before tracking starts." })}
+          <p className="text-xs leading-5 text-muted">Tracked: page views, product views, add to bag, favourites, checkout started, purchases (with order value), sign-ups and leads.</p>
+        </section>
+        <section className="card-admin space-y-4">
+          <h2 className="font-semibold">Team alerts &amp; customer feedback</h2>
+          {text("teamEmails", "Team emails for alerts", { max: 500, multiline: true, placeholder: "you@example.com, ops@example.com", hint: "Separate with commas. They get emails for new orders, interested shoppers, low ratings and sign-ups. Empty = the owner account's email." })}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-plum" checked={s.notifyFavourites} onChange={(e) => setS({ ...s, notifyFavourites: e.target.checked })} /> Alert the team when shoppers save products to favourites</label>
+          <div>
+            <label htmlFor="fbd" className="field-label">Send feedback request</label>
+            <div className="flex items-center gap-2 text-sm">
+              <input id="fbd" type="number" min={0} max={14} className="input w-24" value={s.feedbackDelayDays} onChange={(e) => setS({ ...s, feedbackDelayDays: Math.min(14, Math.max(0, Math.trunc(Number(e.target.value) || 0))) })} />
+              day(s) after an order is marked Delivered
+            </div>
+            <p className="field-hint">By email automatically. The order page also has a one-tap WhatsApp button.</p>
+          </div>
+        </section>
+        <section className="card-admin space-y-4">
+          <h2 className="font-semibold">Business &amp; legal (shown in footer)</h2>
+          <p className="text-xs leading-5 text-muted">Indian e-commerce rules require your legal name, address and a grievance officer to be visible on the website.</p>
+          {text("legalName", "Registered business name", { max: 120, placeholder: "e.g. Curve Intimate Pvt Ltd / proprietor name" })}
+          {text("gstin", "GSTIN", { max: 15, placeholder: "Optional until registered" })}
+          <div className="grid gap-4 sm:grid-cols-3">
+            {text("grievanceName", "Grievance officer", { max: 80 })}
+            {text("grievanceEmail", "Their email", { max: 120 })}
+            {text("grievancePhone", "Their phone", { max: 30 })}
+          </div>
+        </section>
+        <section className="card-admin space-y-3 text-sm">
+          <h2 className="font-semibold">System status</h2>
+          <StatusRow ok={status.email} label="Emails to customers & team" detail={status.email ? `Sending from ${status.emailFrom}` : "Not connected — add RESEND_API_KEY and EMAIL_FROM in hosting settings. Emails are kept in a queue for 14 days and sent once connected."} />
+          <StatusRow ok={!!s.gaMeasurementId || status.gaFromEnv} label="Google Analytics" detail={s.gaMeasurementId || status.gaFromEnv ? "On (after visitor consent)" : "Add your Measurement ID above"} />
+          <StatusRow ok={razorpay} label="Online payments" detail={razorpay ? "Razorpay connected" : "COD only"} />
+          <StatusRow ok={status.cronSecret} label="Daily maintenance job" detail={status.cronSecret ? "Secured with CRON_SECRET" : "Runs daily; add CRON_SECRET in hosting settings for extra security"} warnOnly />
+          {(status.outboxPending > 0 || status.outboxFailed > 0) && <p className="text-xs text-muted">Email queue: {status.outboxPending} waiting · {status.outboxFailed} failed</p>}
+        </section>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur lg:left-[230px]">
         <div className="flex justify-end px-4 py-3 sm:px-8"><button disabled={pending || uploading} onClick={save} className="btn-primary">{pending ? "Saving…" : "Save settings"}</button></div>
       </div>
+    </div>
+  );
+}
+
+function StatusRow({ ok, label, detail, warnOnly }: { ok: boolean; label: string; detail: string; warnOnly?: boolean }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span aria-hidden="true" className={`mt-1.5 size-2.5 shrink-0 rounded-full ${ok ? "bg-emerald-500" : warnOnly ? "bg-amber-400" : "bg-red-500"}`} />
+      <p><b>{label}:</b> <span className="text-muted">{ok ? "" : "⚠ "}{detail}</span></p>
     </div>
   );
 }

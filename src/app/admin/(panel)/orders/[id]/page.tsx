@@ -6,12 +6,28 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { formatINR } from "@/lib/money";
 import { getOrder } from "@/lib/order-view";
 import { STATUS_LABEL } from "@/lib/types";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { absoluteUrl } from "@/lib/email";
+import { feedbackForOrder } from "@/lib/feedback";
+import { whatsappLink } from "@/lib/notify";
+import { requestFeedback } from "@/lib/order-notifications";
+import { getSettings } from "@/lib/settings";
+
+async function createFeedbackLinkAction(fd: FormData) {
+  "use server";
+  await requireAdmin();
+  const id = String(fd.get("id") ?? "");
+  if (/^[0-9a-f-]{36}$/i.test(id)) await requestFeedback(id);
+  revalidatePath(`/admin/orders/${id}`);
+}
 
 export const metadata = { title: "Order" };
 
 export default async function OrderDetail({ params }: PageProps<"/admin/orders/[id]">) {
   const { id } = await params;
   const o = await getOrder(id);
+  const [fb, settings] = o ? await Promise.all([feedbackForOrder(o.id).catch(() => null), getSettings()]) : [null, null];
   if (!o) notFound();
   const fmt = (d: Date) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
   return (
@@ -67,6 +83,37 @@ export default async function OrderDetail({ params }: PageProps<"/admin/orders/[
             {o.customer_note && <p className="mt-3 rounded bg-sand/60 p-3"><b>Note:</b> {o.customer_note}</p>}
           </section>
           <OrderUpdater order={{ id: o.id, status: o.status, paymentStatus: o.payment_status as "pending", trackingUrl: o.tracking_url, internalNote: o.internal_note, paymentMethod: o.payment_method }} />
+          <section className="card-admin text-sm">
+            <h2 className="font-semibold">Customer feedback</h2>
+            {fb?.submitted_at ? (
+              <div className="mt-3 space-y-1">
+                <p className="text-lg text-plum">{"★".repeat(fb.rating ?? 0)}<span className="text-line">{"★".repeat(5 - (fb.rating ?? 0))}</span></p>
+                {fb.fit && <p>Fit: {fb.fit === "right" ? "Just right" : `Too ${fb.fit}`}</p>}
+                {fb.comment && <p className="whitespace-pre-line rounded bg-sand/60 p-3">“{fb.comment}”</p>}
+              </div>
+            ) : fb ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-muted">Waiting for the customer. {fb.emailed_at ? `Feedback email ${new Date(fb.emailed_at) > new Date() ? "goes out" : "was due"} ${new Date(fb.emailed_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}.` : "No email on this order — send it on WhatsApp."}</p>
+                {(() => {
+                  const link = absoluteUrl(`/feedback/${fb.token}`);
+                  const wa = whatsappLink(o.customer_phone, `Hi ${o.customer_name.split(" ")[0]}, thank you for shopping with ${settings?.brandName ?? "us"}! 💕 How do you like your order ${o.order_number}? Please share quick feedback here: ${link}`);
+                  return (
+                    <div className="flex flex-wrap gap-2">
+                      {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-primary !min-h-9 !py-1 text-xs">Send on WhatsApp</a>}
+                      <a href={link} target="_blank" rel="noopener noreferrer" className="btn-secondary !min-h-9 !py-1 text-xs">Open form</a>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div className="mt-3 space-y-3">
+                <p className="text-muted">A feedback request is sent automatically {settings?.feedbackDelayDays ? `${settings.feedbackDelayDays} day(s) ` : ""}after you mark the order Delivered.</p>
+                {o.status === "delivered" && (
+                  <form action={createFeedbackLinkAction}><input type="hidden" name="id" value={o.id} /><button className="btn-secondary !min-h-9 !py-1 text-xs">Create feedback link now</button></form>
+                )}
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>

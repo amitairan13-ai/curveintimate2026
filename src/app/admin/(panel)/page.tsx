@@ -6,11 +6,12 @@ import { getSettings } from "@/lib/settings";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/types";
 import { StatusBadge } from "@/components/admin/status-badge";
 
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
+  const denied = (await searchParams).denied === "1";
   await releaseExpiredReservations().catch(() => 0);
   const s = await getSettings();
   const db = sql();
-  const [[stats], recent, low, [counts]] = await Promise.all([
+  const [[stats], recent, low, [counts], [eng]] = await Promise.all([
     db`SELECT
         coalesce(sum(total) FILTER (WHERE created_at > now() - interval '30 days' AND status NOT IN ('cancelled','pending_payment','refunded')), 0)::bigint AS revenue30,
         count(*) FILTER (WHERE created_at > now() - interval '30 days' AND status NOT IN ('cancelled','pending_payment'))::int AS orders30,
@@ -21,6 +22,13 @@ export default async function Dashboard() {
     db`SELECT p.id, p.name, v.size, v.color, v.stock FROM product_variants v JOIN products p ON p.id = v.product_id
        WHERE p.status = 'published' AND v.is_active AND v.stock <= ${s.lowStockThreshold} ORDER BY v.stock, p.name LIMIT 12`,
     db`SELECT count(*) FILTER (WHERE status = 'published')::int AS live, count(*) FILTER (WHERE status = 'draft')::int AS drafts FROM products`,
+    db`SELECT
+        (SELECT count(*)::int FROM subscribers WHERE (email_opt_in OR phone_opt_in) AND created_at > now() - interval '30 days') AS subs30,
+        (SELECT count(*)::int FROM subscribers WHERE email_opt_in OR phone_opt_in) AS subs,
+        (SELECT count(DISTINCT visitor_id)::int FROM favourites WHERE handled_at IS NULL AND (email <> '' OR phone <> '')) AS leads,
+        (SELECT round(avg(rating)::numeric, 1)::float FROM order_feedback WHERE submitted_at IS NOT NULL) AS rating,
+        (SELECT count(*)::int FROM order_feedback WHERE submitted_at IS NOT NULL) AS reviews`
+      .catch(() => [{ subs30: 0, subs: 0, leads: 0, rating: null, reviews: 0 }]),
   ]);
 
   const cards = [
@@ -41,6 +49,12 @@ export default async function Dashboard() {
           <div key={k} className="card-admin"><dt className="text-xs uppercase tracking-widest text-muted">{k}</dt><dd className="mt-2 text-2xl font-semibold">{v}</dd></div>
         ))}
       </dl>
+      {denied && <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">That area is for the store owner only.</p>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Link href="/admin/favourites" className="card-admin hover:border-plum"><p className="text-xs uppercase tracking-widest text-muted">Interested shoppers to contact</p><p className="mt-2 text-2xl font-semibold">{eng.leads}</p><p className="mt-1 text-xs text-muted">Saved products and left their number/email</p></Link>
+        <Link href="/admin/subscribers" className="card-admin hover:border-plum"><p className="text-xs uppercase tracking-widest text-muted">Marketing list</p><p className="mt-2 text-2xl font-semibold">{eng.subs}</p><p className="mt-1 text-xs text-muted">+{eng.subs30} in the last 30 days</p></Link>
+        <Link href="/admin/feedback" className="card-admin hover:border-plum"><p className="text-xs uppercase tracking-widest text-muted">Customer rating</p><p className="mt-2 text-2xl font-semibold">{eng.rating ? `${eng.rating} ★` : "—"}</p><p className="mt-1 text-xs text-muted">{eng.reviews} review{eng.reviews === 1 ? "" : "s"}</p></Link>
+      </div>
       {counts.live === 0 && (
         <div className="card-admin border-plum/40 bg-sand/40">
           <h2 className="font-semibold">Get your store ready in 3 steps</h2>

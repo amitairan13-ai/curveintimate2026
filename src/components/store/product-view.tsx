@@ -10,6 +10,8 @@ import { discountPercent, formatINR } from "@/lib/money";
 import type { ProductDetail, SizeGuide } from "@/lib/types";
 import { SizeGuideTable } from "./size-guide-table";
 import { VideoPlayer } from "./video-player";
+import { FavouriteButton } from "./favourite-button";
+import { trackEcommerce, rupees } from "@/components/analytics/track";
 
 type Props = {
   product: Pick<ProductDetail, "id" | "slug" | "name" | "price" | "mrp" | "images" | "variants" | "fit_notes" | "model_info" | "video_url">;
@@ -50,6 +52,10 @@ export function ProductView({ product, sortedSizes, sizeGuide, guideCaption, cat
   const [active, setActive] = useState(0);
 
   useEffect(() => {
+    trackEcommerce("view_item", [{ item_id: product.id, item_name: product.name, item_category: categoryName ?? undefined, price: rupees(product.price), quantity: 1 }]);
+  }, [product.id, product.name, product.price, categoryName]);
+
+  useEffect(() => {
     const el = ctaRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(([e]) => setCtaVisible(e.isIntersecting), { threshold: 0 });
@@ -70,6 +76,7 @@ export function ProductView({ product, sortedSizes, sizeGuide, guideCaption, cat
     });
     if (!res.ok) return toast(res.message ?? "Couldn't add to bag", "error");
     setAdded(true);
+    trackEcommerce("add_to_cart", [{ item_id: product.id, item_name: product.name, item_variant: `${selected.size}${selected.color ? ` / ${selected.color}` : ""}`, item_category: categoryName ?? undefined, price: rupees(product.price), quantity: 1 }]);
     toast(`Added to bag — ${product.name}, ${selected.size}`, "success");
     setTimeout(() => setAdded(false), 2000);
   }
@@ -173,9 +180,12 @@ export function ProductView({ product, sortedSizes, sizeGuide, guideCaption, cat
 
         {product.fit_notes && <p className="mt-5 bg-sand/60 px-4 py-3 text-sm leading-6"><span className="font-semibold">Fit: </span>{product.fit_notes}</p>}
 
-        <button ref={ctaRef} type="button" onClick={add} disabled={!anyStock || (selected !== null && selected.stock <= 0)} className="btn-primary mt-6 w-full">
-          {!anyStock ? "Sold out" : added ? "Added ✓" : "Add to bag"}
-        </button>
+        <div className="mt-6 flex gap-2">
+          <button ref={ctaRef} type="button" onClick={add} disabled={!anyStock || (selected !== null && selected.stock <= 0)} className="btn-primary flex-1">
+            {!anyStock ? "Sold out" : added ? "Added ✓" : "Add to bag"}
+          </button>
+          <FavouriteButton item={{ productId: product.id, slug: product.slug, name: product.name, image: product.images[0]?.url ?? null, price: product.price }} />
+        </div>
         {added && <Link href="/bag" className="mt-3 block text-center text-sm underline underline-offset-4">View bag &amp; checkout</Link>}
         {product.model_info && <p className="mt-4 text-xs text-muted">{product.model_info}</p>}
       </div>
