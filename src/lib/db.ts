@@ -13,7 +13,11 @@ type Sql = postgres.Sql;
 const IDLE_SECONDS = 5;
 
 // Reuse one pool across hot reloads in dev and across invocations in a warm serverless instance.
-const g = globalThis as unknown as { __ciSql?: Sql; __ciIdle?: { timer: ReturnType<typeof setTimeout>; done: () => void } };
+const g = globalThis as unknown as {
+  __ciSql?: Sql;
+  __ciLastUse?: number;
+  __ciIdle?: { timer: ReturnType<typeof setTimeout>; done: () => void };
+};
 
 function create(): Sql {
   return postgres(env.databaseUrl, {
@@ -22,8 +26,11 @@ function create(): Sql {
     // Recycle long-lived connections too, so none outlives a pooler-side restart.
     max_lifetime: 60 * 10,
     connect_timeout: 10,
-    // Transaction poolers (Supabase/Neon pgbouncer, port 6543) do not support prepared statements.
+    // Transaction poolers (Supabase/Neon pgbouncer, port 6543) do not support prepared statements,
+    // and can drop replies to pipelined queries (several sent on one connection without waiting),
+    // which hangs the page. One query at a time per connection; extra queries wait for a free one.
     prepare: false,
+    max_pipeline: 1,
     onnotice: () => {},
     transform: { undefined: null },
   });
@@ -51,6 +58,16 @@ function holdUntilIdle() {
 }
 
 export function sql(): Sql {
+  const now = Date.now();
+  // If nothing used the pool for longer than the idle timeout, every healthy connection has been
+  // closed already, so any still open survived an instance pause and is likely dead. Start a fresh
+  // pool instead of risking a hang; the old one is closed in the background.
+  if (g.__ciSql && g.__ciLastUse && now - g.__ciLastUse > (IDLE_SECONDS + 2) * 1000) {
+    const old = g.__ciSql;
+    g.__ciSql = undefined;
+    old.end({ timeout: 30 }).catch(() => {});
+  }
+  g.__ciLastUse = now;
   if (!g.__ciSql) g.__ciSql = create();
   holdUntilIdle();
   return g.__ciSql;
