@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createSession, getAdmin, login } from "@/lib/auth";
+import { BrandLogo } from "@/components/brand";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 async function doLogin(formData: FormData) {
@@ -42,7 +43,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/admin/logi
     <div className="flex min-h-dvh items-center justify-center p-4">
       <form action={doLogin} className="card-admin w-full max-w-sm space-y-5">
         <div>
-          <p className="font-serif text-3xl text-wine">Curve Intimate</p>
+          <div className="-mx-5 -mt-5 mb-5 flex justify-center rounded-t-md sm:-mx-6 sm:-mt-6 bg-wine py-6"><BrandLogo height={110} alt="Curve Intimate" /></div>
+          <p className="font-serif text-2xl text-wine">Owner login</p>
           <p className="mt-1 text-sm text-muted">Owner dashboard: use the ADMIN_EMAIL and ADMIN_PASSWORD saved in Vercel.</p>
         </div>
         <div><label htmlFor="email" className="field-label">Email</label><input id="email" name="email" type="email" required autoComplete="username" className="input" /></div>

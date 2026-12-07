@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { BrandMark } from "@/components/brand";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useCartCount } from "@/components/cart/cart-store";
 import { BagIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
 
@@ -18,6 +20,13 @@ export function BagLink() {
   );
 }
 
+/**
+ * Overlays render at the end of <body>: the sticky header uses backdrop-blur, which would
+ * otherwise trap `position: fixed` children inside the header's 64px box.
+ * Only rendered after a click, so `document` always exists here.
+ */
+const Overlay = ({ children }: { children: React.ReactNode }) => createPortal(children, document.body);
+
 export function Search() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -29,7 +38,7 @@ export function Search() {
       <button type="button" onClick={() => setOpen(true)} className="inline-flex size-11 items-center justify-center hover:text-plum" aria-label="Search">
         <SearchIcon className="size-6" />
       </button>
-      {open && (
+      {open && (<Overlay>
         <div className="fixed inset-0 z-50 animate-fade-in bg-ink/30" onClick={() => setOpen(false)}>
           <form
             role="search"
@@ -46,7 +55,7 @@ export function Search() {
             </div>
           </form>
         </div>
-      )}
+      </Overlay>)}
     </>
   );
 }
@@ -72,11 +81,11 @@ export function MobileMenu({ nav, brandName, customerName }: { nav: { href: stri
       <button type="button" onClick={() => setOpen(true)} className="-ml-2 inline-flex size-11 items-center justify-center" aria-label="Open menu" aria-expanded={open}>
         <MenuIcon className="size-6" />
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 animate-fade-in bg-ink/40" onClick={() => setOpen(false)}>
+      {open && (<Overlay>
+        <div className="fixed inset-0 z-[60] animate-fade-in bg-ink/40" onClick={() => setOpen(false)}>
           <nav aria-label="Mobile" onClick={(e) => e.stopPropagation()} className="h-full w-[82%] max-w-sm overflow-y-auto bg-ivory p-6 shadow-xl">
             <div className="mb-8 flex items-center justify-between">
-              <span className="font-serif text-2xl text-wine">{brandName}</span>
+              <span className="flex items-center gap-2.5 font-serif text-2xl text-wine"><BrandMark size={40} />{brandName}</span>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-11 items-center justify-center" aria-label="Close menu"><CloseIcon /></button>
             </div>
             <Link href="/account" className="mb-6 flex items-center gap-3 rounded-sm bg-white px-4 py-3">
@@ -95,7 +104,7 @@ export function MobileMenu({ nav, brandName, customerName }: { nav: { href: stri
             </ul>
           </nav>
         </div>
-      )}
+      </Overlay>)}
     </div>
   );
 }

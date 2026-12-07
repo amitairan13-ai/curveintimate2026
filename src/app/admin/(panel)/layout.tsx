@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { BrandMark } from "@/components/brand";
 import { AdminNav } from "@/components/admin/nav";
 import { Toaster } from "@/components/ui/toast";
 import { logoutAction } from "./actions";
@@ -10,7 +11,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[230px_1fr]">
       <aside className="border-b border-line bg-wine text-ivory lg:border-b-0">
         <div className="flex items-center justify-between px-5 py-4 lg:block lg:py-6">
-          <Link href="/admin" className="font-serif text-2xl">Curve Intimate</Link>
+          <Link href="/admin" className="flex items-center gap-2.5 font-serif text-2xl"><BrandMark size={36} on="dark" />Curve Intimate</Link>
           <p className="hidden text-xs text-ivory/60 lg:mt-1 lg:block">{admin.email}</p>
         </div>
         <AdminNav />

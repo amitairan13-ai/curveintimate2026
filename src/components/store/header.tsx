@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Category } from "@/lib/types";
+import { BrandMark } from "@/components/brand";
 import { AccountLink, BagLink, MobileMenu, Search } from "./header-client";
 
 export function Header({ brandName, announcement, categories, customerName }: { brandName: string; announcement: string; categories: Category[]; customerName: string | null }) {
@@ -13,8 +14,9 @@ export function Header({ brandName, announcement, categories, customerName }: { 
       <header className="sticky top-0 z-40 border-b border-line bg-ivory/95 backdrop-blur supports-[backdrop-filter]:bg-ivory/85">
         <div className="container-page flex h-16 items-center justify-between gap-4">
           <MobileMenu nav={nav} brandName={brandName} customerName={customerName} />
-          <Link href="/" className="font-serif text-2xl tracking-wide text-wine md:text-[28px]" aria-label={`${brandName} home`}>
-            {brandName}
+          <Link href="/" className="flex items-center gap-2.5 font-serif text-2xl tracking-wide text-wine md:text-[26px]" aria-label={`${brandName} home`}>
+            <BrandMark size={44} />
+            <span className="hidden whitespace-nowrap sm:inline lg:text-[28px]">{brandName}</span>
           </Link>
           <nav aria-label="Main" className="hidden flex-1 justify-center md:flex">
             <ul className="flex items-center gap-7 text-[13px] font-medium tracking-wide uppercase">

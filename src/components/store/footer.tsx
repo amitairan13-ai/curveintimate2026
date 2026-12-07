@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand";
 import type { SiteSettings } from "@/lib/settings";
 
 export function Footer({ s }: { s: SiteSettings }) {
@@ -7,8 +8,8 @@ export function Footer({ s }: { s: SiteSettings }) {
     <footer className="mt-24 bg-wine text-ivory/90">
       <div className="container-page grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p className="font-serif text-3xl text-ivory">{s.brandName}</p>
-          <p className="mt-3 max-w-xs text-sm leading-6 text-ivory/75">{s.tagline}</p>
+          <Link href="/" className="inline-block" aria-label={`${s.brandName} home`}><BrandLogo height={132} alt={s.brandName} /></Link>
+          <p className="mt-5 max-w-xs text-sm leading-6 text-ivory/75">{s.tagline}</p>
         </div>
         <div>
           <p className="eyebrow !text-rose">Shop</p>
