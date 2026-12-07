@@ -42,6 +42,9 @@ export const productInputSchema = z
           color: z.string().trim().max(40).default(""),
           colorHex: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).nullable().default(null),
           stock: z.number().int().min(0, "Stock cannot be negative").max(1_000_000),
+          // Stock shown when the editor opened. Lets a save apply only the owner's change, so
+          // orders placed meanwhile are never undone.
+          stockBase: z.number().int().min(0).max(1_000_000).nullable().default(null),
           isActive: z.boolean().default(true),
         }),
       )

@@ -7,13 +7,13 @@ import { saveProduct, SaveError } from "@/lib/admin-products";
 import { audit } from "@/lib/audit";
 import { changePassword, destroySession, requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { updateOrderStatus } from "@/lib/orders";
+import { ReopenStockError, updateOrderStatus } from "@/lib/orders";
 import { productInputSchema } from "@/lib/product-input";
 import { saveSettings, settingsSchema } from "@/lib/settings";
 import { slugify } from "@/lib/slug";
 import { ORDER_STATUSES } from "@/lib/types";
 
-export type ActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+export type ActionResult = { ok: true; message?: string; id?: string; variants?: import("@/lib/admin-products").SavedVariant[] } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 function zodErrors(err: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
@@ -44,7 +44,11 @@ export async function saveProductAction(raw: unknown): Promise<ActionResult> {
     const res = await saveProduct(parsed.data);
     await audit(admin.email, parsed.data.id ? "product.update" : "product.create", "product", res.id, { name: parsed.data.name, status: parsed.data.status, price: parsed.data.price });
     refreshStore();
-    return { ok: true, id: res.id, message: parsed.data.status === "published" ? "Saved — live on your store." : "Saved as draft." };
+    const base = parsed.data.status === "published" ? "Saved — live on your store." : "Saved as draft.";
+    return {
+      ok: true, id: res.id, variants: res.variants,
+      message: res.stockAdjusted ? `${base} Stock was adjusted for orders placed while you were editing.` : base,
+    };
   } catch (err) {
     if (err instanceof SaveError) return { ok: false, error: err.message, fieldErrors: err.field ? { [err.field]: err.message } : undefined };
     console.error("[saveProduct]", err);
@@ -182,6 +186,7 @@ export async function updateOrderAction(raw: unknown): Promise<ActionResult> {
     revalidatePath(`/admin/orders/${o.id}`);
     return { ok: true, message: "Order updated." };
   } catch (err) {
+    if (err instanceof ReopenStockError) return { ok: false, error: err.message };
     console.error("[updateOrder]", err);
     return { ok: false, error: "Couldn't update the order. Please try again." };
   }
@@ -219,7 +224,7 @@ export async function savePageAction(raw: unknown): Promise<ActionResult> {
 
 export async function deletePageAction(slug: string): Promise<ActionResult> {
   const admin = await requireAdmin();
-  if (["privacy", "terms", "returns", "shipping", "contact"].includes(slug)) return { ok: false, error: "This page is linked from the footer and checkout, so it can be edited but not deleted." };
+  if (["about", "privacy", "terms", "returns", "shipping", "contact"].includes(slug)) return { ok: false, error: "This page is linked from the footer and checkout, so it can be edited but not deleted." };
   await sql()`DELETE FROM pages WHERE slug = ${slug}`;
   await audit(admin.email, "page.delete", "page", slug);
   refreshStore();

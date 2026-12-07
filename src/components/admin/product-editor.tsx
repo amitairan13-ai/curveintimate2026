@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { slugify, skuPart } from "@/lib/slug";
 import { ImageManager, type EditorImage } from "./image-manager";
 
-type Variant = { id?: string; sku: string; size: string; color: string; colorHex: string | null; stock: number; isActive: boolean };
+type Variant = { id?: string; sku: string; size: string; color: string; colorHex: string | null; stock: number; stockBase?: number | null; isActive: boolean };
 export type EditorProduct = {
   id?: string; name: string; slug: string; categoryId: string | null; description: string; fabric: string; care: string;
   fitNotes: string; modelInfo: string; specs: { label: string; value: string }[]; price: number; mrp: number | null;
@@ -116,7 +116,12 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
         }
         setErrors({});
         setDirty(false);
-        setP((x) => ({ ...x, status: payload.status }));
+        // Show the real stock now saved, and use it as the baseline for the next save.
+        setP((x) => ({
+          ...x,
+          status: payload.status,
+          variants: res.variants ? res.variants.map((v) => ({ ...v, stockBase: v.stock })) : x.variants,
+        }));
         toast(res.message ?? "Saved", "success");
         if (!p.id && res.id) router.replace(`/admin/products/${res.id}`);
         else router.refresh();

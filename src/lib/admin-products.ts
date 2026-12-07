@@ -18,7 +18,13 @@ async function uniqueSlug(base: string, excludeId?: string): Promise<string> {
 }
 
 /** Creates or updates a product with its photos and variants in a single transaction. */
-export async function saveProduct(p: ProductInput): Promise<{ id: string; slug: string }> {
+export type SavedVariant = { id: string; sku: string; size: string; color: string; colorHex: string | null; stock: number; isActive: boolean };
+
+type SaveInput = Omit<ProductInput, "variants"> & {
+  variants: (Omit<ProductInput["variants"][number], "stockBase"> & { stockBase?: number | null })[];
+};
+
+export async function saveProduct(p: SaveInput): Promise<{ id: string; slug: string; variants: SavedVariant[]; stockAdjusted: boolean }> {
   const db = sql();
   const slug = p.slug ? p.slug : await uniqueSlug(p.name, p.id);
   if (p.slug) {
@@ -61,14 +67,18 @@ export async function saveProduct(p: ProductInput): Promise<{ id: string; slug: 
     const keyOf = (size: string, color: string) => `${size.toLowerCase()}|${color.toLowerCase()}`;
     const byKey = new Map(existing.map((v) => [keyOf(v.size, v.color), v.id]));
     const keep = new Set<string>();
+    let stockAdjusted = false;
     // Park SKU/size first so renaming or swapping between variants never trips the unique indexes mid-update.
     await tx`UPDATE product_variants SET sku = 'TMP-' || id::text, size = 'TMP-' || id::text WHERE product_id = ${id}`;
     for (const [i, v] of p.variants.entries()) {
       const match = (v.id && existing.find((e) => e.id === v.id)?.id) || byKey.get(keyOf(v.size, v.color));
       if (match) {
         keep.add(match);
-        await tx`UPDATE product_variants SET sku = ${v.sku}, size = ${v.size}, color = ${v.color}, color_hex = ${v.colorHex},
-          stock = ${v.stock}, is_active = ${v.isActive}, sort_order = ${i} WHERE id = ${match}`;
+        // With a baseline, apply the owner's change on top of live stock (sales since opening stay counted).
+        const [row] = await tx<{ stock: number }[]>`UPDATE product_variants SET sku = ${v.sku}, size = ${v.size}, color = ${v.color}, color_hex = ${v.colorHex},
+          stock = ${v.stockBase != null ? tx`GREATEST(0, stock + ${v.stock - v.stockBase})` : tx`${v.stock}`},
+          is_active = ${v.isActive}, sort_order = ${i} WHERE id = ${match} RETURNING stock`;
+        if (row.stock !== v.stock) stockAdjusted = true;
       } else {
         const [row] = await tx`INSERT INTO product_variants (product_id, sku, size, color, color_hex, stock, is_active, sort_order)
           VALUES (${id}, ${v.sku}, ${v.size}, ${v.color}, ${v.colorHex}, ${v.stock}, ${v.isActive}, ${i}) RETURNING id`;
@@ -78,6 +88,8 @@ export async function saveProduct(p: ProductInput): Promise<{ id: string; slug: 
     const drop = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
     if (drop.length) await tx`DELETE FROM product_variants WHERE id = ANY(${drop}::uuid[])`;
 
-    return { id: id!, slug };
+    const variants = await tx<SavedVariant[]>`SELECT id, sku, size, color, color_hex AS "colorHex", stock, is_active AS "isActive"
+      FROM product_variants WHERE product_id = ${id} ORDER BY sort_order`;
+    return { id: id!, slug, variants, stockAdjusted };
   });
 }

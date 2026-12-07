@@ -5,7 +5,7 @@ const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://ci:ci@localhost:543
 process.env.DATABASE_URL = TEST_DB;
 
 const { sql } = await import("@/lib/db");
-const { placeOrder, releaseExpiredReservations, markOrderPaid, updateOrderStatus, CheckoutError } = await import("@/lib/orders");
+const { placeOrder, releaseExpiredReservations, markOrderPaid, updateOrderStatus, CheckoutError, ReopenStockError } = await import("@/lib/orders");
 const { saveProduct } = await import("@/lib/admin-products");
 const { listProducts, listingFacets, getProduct } = await import("@/lib/catalog");
 
@@ -123,6 +123,50 @@ describe("admin actions", () => {
     await updateOrderStatus(o.id, "cancelled", "test");
     await updateOrderStatus(o.id, "cancelled", "test");
     expect(await stock()).toBe(3);
+  });
+
+  it("reopening a cancelled order takes the stock out again (no double counting)", async () => {
+    const o = await placeOrder({ customer, items: [{ variantId, quantity: 2 }], paymentMethod: "cod", idempotencyKey: key() });
+    expect(await stock()).toBe(1);
+    await updateOrderStatus(o.id, "cancelled", "test");
+    expect(await stock()).toBe(3);
+    await updateOrderStatus(o.id, "shipped", "test");
+    expect(await stock()).toBe(1);
+    await updateOrderStatus(o.id, "delivered", "test");
+    expect(await stock()).toBe(1);
+    await updateOrderStatus(o.id, "returned", "test");
+    expect(await stock()).toBe(3);
+  });
+
+  it("refuses to reopen a cancelled order whose items sold out meanwhile", async () => {
+    const o = await placeOrder({ customer, items: [{ variantId, quantity: 2 }], paymentMethod: "cod", idempotencyKey: key() });
+    await updateOrderStatus(o.id, "cancelled", "test");
+    await placeOrder({ customer, items: [{ variantId, quantity: 3 }], paymentMethod: "cod", idempotencyKey: key() });
+    expect(await stock()).toBe(0);
+    await expect(updateOrderStatus(o.id, "placed", "test")).rejects.toBeInstanceOf(ReopenStockError);
+    expect(await stock()).toBe(0);
+    const [row] = await sql()`SELECT status FROM orders WHERE id = ${o.id}`;
+    expect(row.status).toBe("cancelled");
+  });
+
+  it("saving a product never undoes sales made while the editor was open", async () => {
+    const [p] = await sql()`SELECT id FROM products`;
+    const base = { id: p.id, name: "Test Bra", slug: "test-bra", categoryId, description: "edited", fabric: "", care: "", fitNotes: "", modelInfo: "", specs: [], price: 79900, mrp: null, status: "published" as const, isFeatured: false, isNew: false, tags: [], seoTitle: "", seoDescription: "", images: [{ url: "/media/x.webp", alt: "", color: null, width: null, height: null }] };
+    // Owner opens the editor: stock 3. A customer buys 2 meanwhile.
+    await placeOrder({ customer, items: [{ variantId, quantity: 2 }], paymentMethod: "cod", idempotencyKey: key() });
+    // Owner saves a description change without touching stock (screen still says 3).
+    let res = await saveProduct({ ...base, variants: [{ id: variantId, sku: "TB-34B", size: "34B", color: "Black", colorHex: null, stock: 3, stockBase: 3, isActive: true }] });
+    expect(await stock()).toBe(1);
+    expect(res.stockAdjusted).toBe(true);
+    expect(res.variants[0].stock).toBe(1);
+    // Owner adds 5 units on top of what the screen showed (1 → 6) after reloading.
+    res = await saveProduct({ ...base, variants: [{ id: variantId, sku: "TB-34B", size: "34B", color: "Black", colorHex: null, stock: 6, stockBase: 1, isActive: true }] });
+    expect(await stock()).toBe(6);
+    expect(res.stockAdjusted).toBe(false);
+    // Lowering below what sold since opening never goes negative.
+    await placeOrder({ customer, items: [{ variantId, quantity: 5 }], paymentMethod: "cod", idempotencyKey: key() });
+    await saveProduct({ ...base, variants: [{ id: variantId, sku: "TB-34B", size: "34B", color: "Black", colorHex: null, stock: 0, stockBase: 6, isActive: true }] });
+    expect(await stock()).toBe(0);
   });
 
   it("editing a product keeps variant ids stable and handles size renames/swaps", async () => {

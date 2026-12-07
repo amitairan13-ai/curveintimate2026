@@ -223,12 +223,32 @@ class LatePaymentNoStock extends Error {
 
 const RELEASES_STOCK: OrderStatus[] = ["cancelled", "returned"];
 
-/** Admin status change. Cancelling/returning puts items back in stock exactly once. */
+/** Thrown when an owner reopens a cancelled/returned order but the items have since sold out. */
+export class ReopenStockError extends Error {}
+
+/**
+ * Admin status change. Cancelling/returning puts items back in stock exactly once; moving the
+ * order back to an active status takes them out of stock again (or refuses if they've sold out),
+ * so stock can never be counted twice.
+ */
 export async function updateOrderStatus(orderId: string, status: OrderStatus, actor: string, opts: { note?: string; trackingUrl?: string; paymentStatus?: "pending" | "paid" | "failed" | "refunded" } = {}) {
   await sql().begin(async (tx) => {
-    const [o] = await tx`SELECT id, status FROM orders WHERE id = ${orderId} FOR UPDATE`;
+    const [o] = await tx`SELECT id, status, stock_released FROM orders WHERE id = ${orderId} FOR UPDATE`;
     if (!o) throw new Error("Order not found");
-    if (RELEASES_STOCK.includes(status)) await restoreStock(tx, orderId);
+    if (RELEASES_STOCK.includes(status)) {
+      await restoreStock(tx, orderId);
+    } else if (o.stock_released) {
+      const items = await tx`SELECT variant_id, quantity, name, size FROM order_items
+        WHERE order_id = ${orderId} AND variant_id IS NOT NULL ORDER BY variant_id`;
+      for (const it of items) {
+        const r = await tx`UPDATE product_variants SET stock = stock - ${it.quantity}
+          WHERE id = ${it.variant_id} AND stock >= ${it.quantity} RETURNING id`;
+        if (!r.length) {
+          throw new ReopenStockError(`Can't reopen this order: "${it.name}" (${it.size}) no longer has ${it.quantity} in stock. Add stock to the product first.`);
+        }
+      }
+      await tx`UPDATE orders SET stock_released = false WHERE id = ${orderId}`;
+    }
     await tx`UPDATE orders SET status = ${status}, updated_at = now(), reserved_until = NULL
       ${opts.trackingUrl !== undefined ? tx`, tracking_url = ${opts.trackingUrl}` : tx``}
       ${opts.paymentStatus ? tx`, payment_status = ${opts.paymentStatus}` : tx``}
