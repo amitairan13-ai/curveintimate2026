@@ -14,6 +14,7 @@
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
+    "@vercel/functions": "^3.12.1",
     "jose": "^6.3.0",
     "next": "16.5.0",
     "postgres": "^4.2.0",
