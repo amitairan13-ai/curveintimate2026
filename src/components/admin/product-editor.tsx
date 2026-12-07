@@ -7,6 +7,11 @@ import { saveProductAction } from "@/app/admin/(panel)/actions";
 import { toast } from "@/components/ui/toast";
 import { slugify, skuPart } from "@/lib/slug";
 import { ImageManager, type EditorImage } from "./image-manager";
+import { SizeGuideEditor } from "./size-guide-editor";
+import { uploadVideo } from "./upload";
+import { VideoPlayer } from "@/components/store/video-player";
+import { parseVideo, VIDEO_LINK_HELP } from "@/lib/size-guide";
+import type { SizeGuide } from "@/lib/types";
 
 type Variant = { id?: string; sku: string; size: string; color: string; colorHex: string | null; stock: number; stockBase?: number | null; isActive: boolean };
 export type EditorProduct = {
@@ -14,6 +19,8 @@ export type EditorProduct = {
   fitNotes: string; modelInfo: string; specs: { label: string; value: string }[]; price: number; mrp: number | null;
   status: "draft" | "published" | "archived"; isFeatured: boolean; isNew: boolean; tags: string[]; seoTitle: string; seoDescription: string;
   images: EditorImage[]; variants: Variant[];
+  /** This product's own size chart; null = use the category chart, then the store chart. */
+  sizeGuide: SizeGuide | null; videoUrl: string;
 };
 
 const SIZE_PRESETS: [string, string[]][] = [
@@ -40,6 +47,24 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
   const [sizeInput, setSizeInput] = useState("");
   const [newColor, setNewColor] = useState({ name: "", hex: "#1c1c1c" });
   const [tagInput, setTagInput] = useState(initial.tags.join(", "));
+  const [customChart, setCustomChart] = useState(!!initial.sizeGuide);
+  const [guideBusy, setGuideBusy] = useState(false);
+  const [videoPct, setVideoPct] = useState<number | null>(null);
+  const [videoLink, setVideoLink] = useState("");
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const mediaBusy = guideBusy || videoPct !== null;
+
+  async function pickVideo(f: File) {
+    setVideoError(null); setVideoPct(0);
+    try { const url = await uploadVideo(f, setVideoPct); setP((x) => ({ ...x, videoUrl: url })); setDirty(true); }
+    catch (e) { setVideoError((e as Error).message); }
+    finally { setVideoPct(null); }
+  }
+  function addVideoLink() {
+    const v = videoLink.trim();
+    if (!parseVideo(v)) { setVideoError(VIDEO_LINK_HELP); return; }
+    setVideoError(null); setVideoLink(""); setP((x) => ({ ...x, videoUrl: v })); setDirty(true);
+  }
 
   const set = <K extends keyof EditorProduct>(k: K, v: EditorProduct[K]) => { setP((x) => ({ ...x, [k]: v })); setDirty(true); };
 
@@ -98,6 +123,7 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
     setFormError(null);
     const price = toPaise(priceStr);
     const mrp = toPaise(mrpStr);
+    if (mediaBusy) { setFormError("Please wait for the upload to finish."); return; }
     if (price == null || !Number.isFinite(price)) { setErrors({ price: "Enter the selling price" }); setFormError("Enter the selling price"); return; }
     const payload = {
       ...p, status: status ?? p.status, price, mrp: mrp && Number.isFinite(mrp) ? mrp : null,
@@ -183,6 +209,37 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
             <ImageManager images={p.images} onChange={(next) => { setP((x) => ({ ...x, images: typeof next === "function" ? next(x.images) : next })); setDirty(true); }} colors={namedColors.map((c) => c.name)} error={err("images")} />
           </section>
 
+          <section className="card-admin space-y-3">
+            <div>
+              <h2 className="font-semibold">Product video <span className="font-normal text-muted">(optional)</span></h2>
+              <p className="text-sm text-muted">Shown in the photo gallery as “▶ Video”. Upload an MP4/MOV up to 50 MB, or paste a YouTube link. Vertical phone videos work well.</p>
+            </div>
+            {p.videoUrl ? (
+              <div className="max-w-xs space-y-2">
+                <div className="relative aspect-[3/4]"><VideoPlayer src={p.videoUrl} title={`${p.name || "Product"} video`} fill /></div>
+                <button type="button" onClick={() => set("videoUrl", "")} className="text-xs text-danger underline">Remove video</button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {videoPct !== null ? (
+                  <div className="max-w-md" role="status" aria-live="polite">
+                    <div className="h-2 overflow-hidden rounded bg-sand"><div className="h-full bg-plum transition-all" style={{ width: `${videoPct}%` }} /></div>
+                    <p className="mt-1 text-xs text-muted">Uploading video… {videoPct}% — keep this page open.</p>
+                  </div>
+                ) : (
+                  <label className="btn-secondary !min-h-9 cursor-pointer !py-1 text-xs">Upload video
+                    <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickVideo(f); }} />
+                  </label>
+                )}
+                <div className="flex max-w-md gap-2">
+                  <input value={videoLink} onChange={(e) => setVideoLink(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addVideoLink(); } }} placeholder="…or paste a YouTube link" className="input !min-h-9 !py-1 text-sm" maxLength={600} aria-label="YouTube link" />
+                  <button type="button" onClick={addVideoLink} disabled={!videoLink.trim()} className="btn-secondary !min-h-9 !py-1 text-xs">Add</button>
+                </div>
+              </div>
+            )}
+            {(videoError || err("videoUrl")) && <p className="field-error" role="alert">{videoError ?? err("videoUrl")}</p>}
+          </section>
+
           <section className="card-admin space-y-5">
             <div>
               <h2 className="font-semibold">Sizes, colours &amp; stock</h2>
@@ -256,6 +313,27 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
               </div>
             ) : <p className="rounded bg-ivory p-4 text-sm text-muted">Add at least one size to start selling.</p>}
             {err("variants") && <p className="field-error">{err("variants")}</p>}
+          </section>
+
+          <section className="card-admin space-y-4">
+            <div>
+              <h2 className="font-semibold">Size chart</h2>
+              <p className="text-sm text-muted">Shown when a customer taps “Size guide” on this product.</p>
+            </div>
+            <div className="space-y-2 text-sm">
+              <label className="flex items-start gap-2"><input type="radio" name="chart-mode" className="mt-1 accent-plum" checked={!customChart}
+                onChange={() => { setCustomChart(false); set("sizeGuide", null); }} />
+                <span>Use the standard chart <span className="block text-xs text-muted">The category’s chart if it has one, otherwise your main chart (Admin → Size chart).</span></span></label>
+              <label className="flex items-start gap-2"><input type="radio" name="chart-mode" className="mt-1 accent-plum" checked={customChart}
+                onChange={() => setCustomChart(true)} />
+                <span>A special chart for this product only <span className="block text-xs text-muted">Table, chart picture and/or video.</span></span></label>
+            </div>
+            {customChart && (
+              <div className="rounded border border-line p-4">
+                <SizeGuideEditor value={p.sizeGuide} onChange={(g) => set("sizeGuide", g)} onBusy={setGuideBusy} emptyText="Start from a template, or upload a chart picture or video below." />
+              </div>
+            )}
+            {err("sizeGuide") && <p className="field-error">{err("sizeGuide")}</p>}
           </section>
 
           <section className="card-admin space-y-3">
@@ -339,10 +417,10 @@ export function ProductEditor({ initial, categories }: { initial: EditorProduct;
       {/* Sticky save bar */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur lg:left-[230px]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <p className={`text-sm ${formError ? "text-danger" : "text-muted"}`} role={formError ? "alert" : undefined}>{formError ?? (dirty ? "Unsaved changes" : "All changes saved")}</p>
+          <p className={`text-sm ${formError ? "text-danger" : "text-muted"}`} role={formError ? "alert" : undefined}>{formError ?? (mediaBusy ? "Uploading… please wait" : dirty ? "Unsaved changes" : "All changes saved")}</p>
           <div className="flex gap-2">
-            {p.status !== "published" && <button type="button" disabled={saving} onClick={() => save()} className="btn-secondary">Save draft</button>}
-            <button type="button" disabled={saving} onClick={() => save(p.status === "archived" ? "archived" : "published")} className="btn-primary">
+            {p.status !== "published" && <button type="button" disabled={saving || mediaBusy} onClick={() => save()} className="btn-secondary">Save draft</button>}
+            <button type="button" disabled={saving || mediaBusy} onClick={() => save(p.status === "archived" ? "archived" : "published")} className="btn-primary">
               {saving ? "Saving…" : p.status === "published" ? "Save & update live" : p.status === "archived" ? "Save" : "Save & publish"}
             </button>
           </div>

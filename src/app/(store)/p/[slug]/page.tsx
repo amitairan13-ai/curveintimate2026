@@ -5,7 +5,7 @@ import { ProductGrid } from "@/components/store/product-card";
 import { ProductView } from "@/components/store/product-view";
 import { getProduct, listProducts, sizeSort } from "@/lib/catalog";
 import { formatINR } from "@/lib/money";
-import { getSettings } from "@/lib/settings";
+import { getSettings, getStoreSizeGuide } from "@/lib/settings";
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -33,7 +33,7 @@ function Section({ title, children, open = false }: { title: string; children: R
 
 export default async function ProductPage({ params }: PageProps<"/p/[slug]">) {
   const { slug } = await params;
-  const [product, s] = await Promise.all([getProduct({ slug }), getSettings()]);
+  const [product, s, storeGuide] = await Promise.all([getProduct({ slug }), getSettings(), getStoreSizeGuide()]);
   if (!product) notFound();
 
   const sortedSizes = [...new Set(product.variants.filter((v) => v.is_active).map((v) => v.size))].sort(sizeSort);
@@ -72,7 +72,9 @@ export default async function ProductPage({ params }: PageProps<"/p/[slug]">) {
       <ProductView
         product={product}
         sortedSizes={sortedSizes}
-        sizeGuide={product.category?.size_guide ?? null}
+        // Most specific chart wins: this product's own, then its category's, then the store chart.
+        sizeGuide={product.size_guide ?? product.category?.size_guide ?? storeGuide}
+        guideCaption={product.size_guide ? `${product.name} sizes` : product.category?.size_guide ? `${product.category.name} sizes` : undefined}
         categoryName={product.category?.name ?? null}
         lowStockThreshold={s.lowStockThreshold}
       />

@@ -1,5 +1,9 @@
 export type Spec = { label: string; value: string };
-export type SizeGuide = { unit: string; columns: string[]; rows: string[][]; notes: string };
+/**
+ * A size chart: a table, and/or an uploaded chart picture, and/or a "how to measure" video.
+ * Used store-wide, per category and per product (most specific wins).
+ */
+export type SizeGuide = { unit: string; columns: string[]; rows: string[][]; notes: string; image?: string | null; video?: string | null };
 
 export type Category = {
   id: string;
@@ -49,6 +53,9 @@ export type ProductDetail = {
   seo_title: string;
   seo_description: string;
   category: Category | null;
+  /** Chart for this product only; null = use the category chart, then the store chart. */
+  size_guide: SizeGuide | null;
+  video_url: string;
   images: ProductImage[];
   variants: Variant[];
 };

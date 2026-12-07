@@ -8,7 +8,7 @@ export default async function NewProductPage() {
   return (
     <ProductEditor
       categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-      initial={{ name: "", slug: "", categoryId: categories.length === 1 ? categories[0].id : null, description: "", fabric: "", care: "", fitNotes: "", modelInfo: "", specs: [], price: 0, mrp: null, status: "draft", isFeatured: false, isNew: true, tags: [], seoTitle: "", seoDescription: "", images: [], variants: [] }}
+      initial={{ name: "", slug: "", categoryId: categories.length === 1 ? categories[0].id : null, description: "", fabric: "", care: "", fitNotes: "", modelInfo: "", specs: [], price: 0, mrp: null, status: "draft", isFeatured: false, isNew: true, tags: [], seoTitle: "", seoDescription: "", images: [], variants: [], sizeGuide: null, videoUrl: "" }}
     />
   );
 }

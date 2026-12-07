@@ -20,7 +20,9 @@ async function uniqueSlug(base: string, excludeId?: string): Promise<string> {
 /** Creates or updates a product with its photos and variants in a single transaction. */
 export type SavedVariant = { id: string; sku: string; size: string; color: string; colorHex: string | null; stock: number; isActive: boolean };
 
-type SaveInput = Omit<ProductInput, "variants"> & {
+type SaveInput = Omit<ProductInput, "variants" | "sizeGuide" | "videoUrl"> & {
+  sizeGuide?: ProductInput["sizeGuide"];
+  videoUrl?: string;
   variants: (Omit<ProductInput["variants"][number], "stockBase"> & { stockBase?: number | null })[];
 };
 
@@ -43,17 +45,19 @@ export async function saveProduct(p: SaveInput): Promise<{ id: string; slug: str
       slug, name: p.name, category_id: p.categoryId, description: p.description, fabric: p.fabric, care: p.care,
       fit_notes: p.fitNotes, model_info: p.modelInfo, price: p.price, mrp: p.mrp, status: p.status,
       is_featured: p.isFeatured, is_new: p.isNew, tags: p.tags, seo_title: p.seoTitle, seo_description: p.seoDescription,
+      video_url: p.videoUrl ?? "",
     };
+    const guide = p.sizeGuide ? tx.json(p.sizeGuide) : null;
     let id = p.id;
     if (id) {
-      const res = await tx`UPDATE products SET ${tx(values)}, specs = ${tx.json(specs)}, updated_at = now(),
+      const res = await tx`UPDATE products SET ${tx(values)}, specs = ${tx.json(specs)}, size_guide = ${guide}, updated_at = now(),
           published_at = CASE WHEN ${p.status} = 'published' THEN coalesce(published_at, now()) ELSE published_at END
         WHERE id = ${id} RETURNING id`;
       if (!res.length) throw new SaveError("This product no longer exists");
     } else {
       const [row] = await tx`INSERT INTO products ${tx(values)} RETURNING id`;
       id = row.id as string;
-      await tx`UPDATE products SET specs = ${tx.json(specs)}, published_at = CASE WHEN status = 'published' THEN now() END WHERE id = ${id}`;
+      await tx`UPDATE products SET specs = ${tx.json(specs)}, size_guide = ${guide}, published_at = CASE WHEN status = 'published' THEN now() END WHERE id = ${id}`;
     }
 
     await tx`DELETE FROM product_images WHERE product_id = ${id}`;

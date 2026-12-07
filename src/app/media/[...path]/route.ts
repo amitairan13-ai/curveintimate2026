@@ -1,6 +1,6 @@
 import { readLocalObject } from "@/lib/storage";
 
-const TYPES: Record<string, string> = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", avif: "image/avif" };
+const TYPES: Record<string, string> = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", avif: "image/avif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/x-m4v" };
 
 export async function GET(_req: Request, ctx: RouteContext<"/media/[...path]">) {
   const { path } = await ctx.params;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseVideo, sizeGuideSchema, VIDEO_LINK_HELP } from "./size-guide";
 
 const money = z.number({ message: "Enter a price" }).int().min(100, "Price must be at least ₹1").max(100_000_000);
 
@@ -13,6 +14,8 @@ export const productInputSchema = z
     care: z.string().trim().max(1000).default(""),
     fitNotes: z.string().trim().max(1000).default(""),
     modelInfo: z.string().trim().max(300).default(""),
+    sizeGuide: sizeGuideSchema.default(null),
+    videoUrl: z.string().trim().max(600).default("").refine((v) => v === "" || parseVideo(v) !== null, VIDEO_LINK_HELP),
     specs: z.array(z.object({ label: z.string().trim().max(60), value: z.string().trim().max(300) })).max(30).default([]),
     price: money,
     mrp: money.nullable(),

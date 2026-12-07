@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "./db";
-import type { Category, ProductCard, ProductDetail, ProductImage, SizeGuide, Spec, Variant } from "./types";
+import { parseSizeGuide, parseVideo } from "./size-guide";
+import type { Category, ProductCard, ProductDetail, ProductImage, Spec, Variant } from "./types";
 
 /** Size order used for display; unknown sizes keep their admin-defined order after these. */
 const SIZE_RANK = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "4XL", "5XL", "6XL", "FREE"];
@@ -17,17 +18,6 @@ export function sizeSort(a: string, b: string) {
   return a.localeCompare(b, undefined, { numeric: true });
 }
 
-function parseSizeGuide(v: unknown): SizeGuide | null {
-  if (!v || typeof v !== "object") return null;
-  const g = v as Partial<SizeGuide>;
-  if (!Array.isArray(g.columns) || !Array.isArray(g.rows) || g.columns.length === 0) return null;
-  return {
-    unit: typeof g.unit === "string" ? g.unit : "cm",
-    columns: g.columns.map(String),
-    rows: g.rows.filter(Array.isArray).map((r) => r.map(String)),
-    notes: typeof g.notes === "string" ? g.notes : "",
-  };
-}
 
 function toCategory(r: Record<string, unknown>): Category {
   return {
@@ -185,6 +175,8 @@ export async function getProduct(slugOrId: { slug?: string; id?: string }, opts:
     seo_title: p.seo_title,
     seo_description: p.seo_description,
     category: p.category ? toCategory(p.category) : null,
+    size_guide: parseSizeGuide(p.size_guide),
+    video_url: typeof p.video_url === "string" && parseVideo(p.video_url) ? p.video_url : "",
     images: [...images],
     variants: [...variants],
   };

@@ -8,6 +8,8 @@ const LINKS = [
   ["/admin/products", "Products"],
   ["/admin/categories", "Categories"],
   ["/admin/orders", "Orders"],
+  ["/admin/customers", "Customers"],
+  ["/admin/size-chart", "Size chart"],
   ["/admin/pages", "Pages"],
   ["/admin/settings", "Settings"],
   ["/admin/account", "Account"],

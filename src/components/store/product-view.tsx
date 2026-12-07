@@ -9,16 +9,18 @@ import { CloseIcon, RulerIcon } from "@/components/ui/icons";
 import { discountPercent, formatINR } from "@/lib/money";
 import type { ProductDetail, SizeGuide } from "@/lib/types";
 import { SizeGuideTable } from "./size-guide-table";
+import { VideoPlayer } from "./video-player";
 
 type Props = {
-  product: Pick<ProductDetail, "id" | "slug" | "name" | "price" | "mrp" | "images" | "variants" | "fit_notes" | "model_info">;
+  product: Pick<ProductDetail, "id" | "slug" | "name" | "price" | "mrp" | "images" | "variants" | "fit_notes" | "model_info" | "video_url">;
   sortedSizes: string[];
   sizeGuide: SizeGuide | null;
+  guideCaption?: string;
   categoryName: string | null;
   lowStockThreshold: number;
 };
 
-export function ProductView({ product, sortedSizes, sizeGuide, categoryName, lowStockThreshold }: Props) {
+export function ProductView({ product, sortedSizes, sizeGuide, guideCaption, categoryName, lowStockThreshold }: Props) {
   const variants = product.variants.filter((v) => v.is_active);
   const colors = useMemo(() => {
     const m = new Map<string, string | null>();
@@ -73,6 +75,8 @@ export function ProductView({ product, sortedSizes, sizeGuide, categoryName, low
   }
 
   const off = discountPercent(product.price, product.mrp);
+  const hasVideo = !!product.video_url;
+  const showVideo = hasVideo && active >= images.length;
   const img = images[Math.min(active, images.length - 1)];
 
   return (
@@ -80,22 +84,36 @@ export function ProductView({ product, sortedSizes, sizeGuide, categoryName, low
       {/* Gallery */}
       <div>
         <div className="relative aspect-[3/4] overflow-hidden bg-sand">
-          {img ? (
+          {showVideo ? (
+            <VideoPlayer src={product.video_url} title={`${product.name} video`} fill />
+          ) : img ? (
             <Image key={img.url} src={img.url} alt={img.alt || product.name} fill priority sizes="(min-width:1024px) 55vw, 100vw" className="animate-fade-in object-cover" />
           ) : (
             <div className="flex h-full items-center justify-center font-serif text-2xl text-muted">{product.name}</div>
           )}
         </div>
-        {images.length > 1 && (
-          <ul className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Product photos">
+        {(images.length > 1 || hasVideo) && (
+          <ul className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Product photos and video">
             {images.map((im, i) => (
               <li key={im.url + i} className="shrink-0">
-                <button type="button" onClick={() => setActive(i)} aria-label={`Show photo ${i + 1}`} aria-current={i === active}
-                  className={`relative block h-24 w-[72px] overflow-hidden bg-sand ring-offset-2 ${i === active ? "ring-1 ring-ink" : "opacity-80 hover:opacity-100"}`}>
+                <button type="button" onClick={() => setActive(i)} aria-label={`Show photo ${i + 1}`} aria-current={!showVideo && i === active}
+                  className={`relative block h-24 w-[72px] overflow-hidden bg-sand ring-offset-2 ${!showVideo && i === active ? "ring-1 ring-ink" : "opacity-80 hover:opacity-100"}`}>
                   <Image src={im.url} alt="" fill sizes="72px" className="object-cover" />
                 </button>
               </li>
             ))}
+            {hasVideo && (
+              <li className="shrink-0">
+                <button type="button" onClick={() => setActive(images.length)} aria-label="Play product video" aria-current={showVideo}
+                  className={`relative flex h-24 w-[72px] flex-col items-center justify-center gap-1 overflow-hidden bg-wine text-ivory ring-offset-2 ${showVideo ? "ring-1 ring-ink" : "opacity-90 hover:opacity-100"}`}>
+                  {images[0] && <Image src={images[0].url} alt="" fill sizes="72px" className="object-cover opacity-40" />}
+                  <span className="relative flex size-8 items-center justify-center rounded-full bg-ivory/90 text-wine" aria-hidden>
+                    <svg viewBox="0 0 24 24" className="ml-0.5 size-4" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                  </span>
+                  <span className="relative text-[11px] font-medium">Video</span>
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>
@@ -177,7 +195,7 @@ export function ProductView({ product, sortedSizes, sizeGuide, categoryName, low
               <h2 id="sg-title" className="font-serif text-3xl text-wine">Size guide</h2>
               <button type="button" autoFocus onClick={() => setGuideOpen(false)} className="inline-flex size-11 items-center justify-center" aria-label="Close size guide"><CloseIcon /></button>
             </div>
-            {sizeGuide ? <SizeGuideTable guide={sizeGuide} caption={categoryName ? `${categoryName} sizes` : undefined} />
+            {sizeGuide ? <SizeGuideTable guide={sizeGuide} caption={guideCaption} />
               : <p className="text-sm text-muted">Size chart for this product is coming soon. Please see our general fit guide.</p>}
             <h3 className="mt-8 font-semibold">How to measure</h3>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6">

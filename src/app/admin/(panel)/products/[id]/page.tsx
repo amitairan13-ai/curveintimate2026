@@ -17,6 +17,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
         id: p.id, name: p.name, slug: p.slug, categoryId: p.category?.id ?? null, description: p.description, fabric: p.fabric, care: p.care,
         fitNotes: p.fit_notes, modelInfo: p.model_info, specs: p.specs, price: p.price, mrp: p.mrp, status: p.status,
         isFeatured: p.is_featured, isNew: p.is_new, tags: p.tags, seoTitle: p.seo_title, seoDescription: p.seo_description,
+        sizeGuide: p.size_guide, videoUrl: p.video_url,
         images: p.images.map((i) => ({ url: i.url, alt: i.alt === p.name ? "" : i.alt, color: i.color, width: i.width, height: i.height })),
         variants: p.variants.map((v) => ({ id: v.id, sku: v.sku, size: v.size, color: v.color, colorHex: v.color_hex, stock: v.stock, stockBase: v.stock, isActive: v.is_active })),
       }}

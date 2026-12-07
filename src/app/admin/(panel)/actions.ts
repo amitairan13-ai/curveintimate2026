@@ -9,7 +9,8 @@ import { changePassword, destroySession, requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { ReopenStockError, updateOrderStatus } from "@/lib/orders";
 import { productInputSchema } from "@/lib/product-input";
-import { saveSettings, settingsSchema } from "@/lib/settings";
+import { saveSettings, saveStoreSizeGuide, settingsSchema } from "@/lib/settings";
+import { sizeGuideSchema } from "@/lib/size-guide";
 import { slugify } from "@/lib/slug";
 import { ORDER_STATUSES } from "@/lib/types";
 
@@ -110,12 +111,7 @@ export async function deleteProductAction(id: string): Promise<ActionResult> {
 
 /* ---------------- Categories ---------------- */
 
-const sizeGuideSchema = z.object({
-  unit: z.string().trim().max(10).default("cm"),
-  columns: z.array(z.string().trim().max(40)).min(1).max(10),
-  rows: z.array(z.array(z.string().trim().max(40)).max(10)).max(40),
-  notes: z.string().trim().max(500).default(""),
-}).nullable();
+
 
 const categorySchema = z.object({
   id: z.string().uuid().optional(),
@@ -135,7 +131,7 @@ export async function saveCategoryAction(raw: unknown): Promise<ActionResult> {
   const c = parsed.data;
   const slug = slugify(c.slug || c.name);
   if (!slug) return { ok: false, error: "Please use a name with letters or numbers", fieldErrors: { name: "Invalid name" } };
-  const guide = c.sizeGuide && c.sizeGuide.rows.length ? { ...c.sizeGuide, rows: c.sizeGuide.rows.filter((r) => r.some(Boolean)) } : null;
+  const guide = c.sizeGuide; // already tidied by sizeGuideSchema; null when empty
   try {
     const values = { name: c.name, slug, description: c.description, image_url: c.imageUrl || null, sort_order: c.sortOrder, is_active: c.isActive };
     let id = c.id;
@@ -240,4 +236,21 @@ export async function changePasswordAction(raw: unknown): Promise<ActionResult> 
   if (!ok) return { ok: false, error: "Current password is incorrect.", fieldErrors: { current: "Incorrect" } };
   await audit(admin.email, "admin.password_change", "admin", admin.id);
   return { ok: true, message: "Password changed. Other devices have been signed out." };
+}
+
+/* ---------------- Store-wide size chart ---------------- */
+
+export async function saveStoreSizeChartAction(raw: unknown): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = sizeGuideSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the chart" };
+  try {
+    await saveStoreSizeGuide(parsed.data);
+    await audit(admin.email, "size_chart.update", "settings", "size_chart", {});
+    refreshStore();
+    return { ok: true, message: parsed.data ? "Size chart saved — it's live on the store." : "Store size chart removed." };
+  } catch (err) {
+    console.error("[saveStoreSizeChart]", err);
+    return { ok: false, error: "Couldn't save the size chart. Please try again." };
+  }
 }

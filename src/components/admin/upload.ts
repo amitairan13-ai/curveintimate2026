@@ -68,3 +68,42 @@ export async function uploadImage(file: File): Promise<Uploaded> {
   }
   throw lastErr ?? new Error("Upload failed — check your connection and try again.");
 }
+
+/* ---------- Videos: sent straight to storage (they're too big for our server) ---------- */
+
+const MAX_VIDEO = 50 * 1024 * 1024;
+const VIDEO_TYPE_BY_EXT: Record<string, string> = { mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", webm: "video/webm" };
+
+export async function uploadVideo(file: File, onProgress?: (pct: number) => void): Promise<string> {
+  const type = file.type || VIDEO_TYPE_BY_EXT[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
+  if (!type.startsWith("video/")) throw new Error(`${file.name} is not a video. Please choose an MP4 or MOV file.`);
+  if (file.size > MAX_VIDEO) throw new Error(`${file.name} is ${(file.size / 1048576).toFixed(0)} MB — the limit is 50 MB. Trim or compress it (e.g. export at 720p), or upload to YouTube and paste the link.`);
+
+  const res = await fetch("/api/admin/video-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, size: file.size }) });
+  const ticket = (await res.json().catch(() => ({}))) as { uploadUrl?: string; form?: boolean; publicUrl?: string; error?: string };
+  if (res.status === 401) throw new Error("Your session expired — please log in again in a new tab, then retry.");
+  if (!res.ok || !ticket.uploadUrl || !ticket.publicUrl) throw new Error(ticket.error ?? "Couldn't start the upload. Please try again.");
+
+  let body: Blob | FormData = file;
+  if (ticket.form) {
+    const fd = new FormData();
+    fd.append("cacheControl", "31536000");
+    fd.append("", new Blob([file], { type }), file.name);
+    body = fd;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", ticket.uploadUrl!);
+    xhr.setRequestHeader("x-upsert", "false");
+    if (!ticket.form) xhr.setRequestHeader("Content-Type", type);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(
+      xhr.status === 413 ? "Video is too large for storage (max 50 MB)." : `Upload failed (${xhr.status}). Please try again.`)));
+    xhr.onerror = () => reject(new Error("Upload interrupted — check your connection and try again."));
+    xhr.ontimeout = () => reject(new Error("Upload took too long — try a smaller video or a faster connection."));
+    xhr.timeout = 15 * 60 * 1000;
+    xhr.send(body);
+  });
+  onProgress?.(100);
+  return ticket.publicUrl;
+}

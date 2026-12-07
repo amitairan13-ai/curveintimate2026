@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { sql } from "./db";
+import { INDIA_SIZE_CHART, parseSizeGuide } from "./size-guide";
+import type { SizeGuide } from "./types";
 
 /** Everything the owner can change from Admin → Settings, with safe defaults. */
 export const settingsSchema = z.object({
@@ -58,5 +60,31 @@ export async function saveSettings(next: SiteSettings) {
   const value = settingsSchema.parse(next);
   await sql()`
     INSERT INTO settings (key, value, updated_at) VALUES ('site', ${sql().json(value)}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+}
+
+/* ---------- Store-wide size chart (Admin → Size chart) ---------- */
+
+/**
+ * The store's default size chart, shown on the Fit guide page and on any product whose own
+ * product/category has no chart. Before the owner saves one, the built-in India chart is used.
+ * Never throws.
+ */
+export async function getStoreSizeGuide(): Promise<SizeGuide | null> {
+  try {
+    const rows = await sql()<{ value: unknown }[]>`SELECT value FROM settings WHERE key = 'size_chart'`;
+    if (!rows.length) return INDIA_SIZE_CHART;
+    const v = rows[0].value as { guide?: unknown } | null;
+    return parseSizeGuide(v?.guide);
+  } catch (err) {
+    console.error("[size chart] falling back to default:", err);
+    return INDIA_SIZE_CHART;
+  }
+}
+
+/** `null` = the owner removed the store chart on purpose (stored, so the default doesn't come back). */
+export async function saveStoreSizeGuide(guide: SizeGuide | null) {
+  await sql()`
+    INSERT INTO settings (key, value, updated_at) VALUES ('size_chart', ${sql().json({ guide })}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
 }

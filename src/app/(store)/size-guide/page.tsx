@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SizeGuideTable } from "@/components/store/size-guide-table";
 import { listCategories } from "@/lib/catalog";
+import { getStoreSizeGuide } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Fit & size guide", description: "How to measure yourself and find your size, with product-specific size charts." };
 
 export default async function SizeGuidePage() {
-  const cats = (await listCategories({ activeOnly: true })).filter((c) => c.size_guide);
+  const [allCats, storeGuide] = await Promise.all([listCategories({ activeOnly: true }), getStoreSizeGuide()]);
+  const cats = allCats.filter((c) => c.size_guide);
   return (
     <div className="container-page max-w-4xl py-12 sm:py-16">
       <p className="eyebrow">Fit confidence</p>
@@ -18,7 +20,13 @@ export default async function SizeGuidePage() {
         ))}
       </ol>
       <div className="mt-14 space-y-12">
-        {cats.length === 0 ? <p className="text-muted">Product size charts will appear here soon.</p> : cats.map((c) => (
+        {storeGuide && (
+          <section aria-labelledby="sg-store">
+            <h2 id="sg-store" className="mb-4 font-serif text-3xl text-wine">Size chart</h2>
+            <SizeGuideTable guide={storeGuide} />
+          </section>
+        )}
+        {!storeGuide && cats.length === 0 ? <p className="text-muted">Product size charts will appear here soon.</p> : cats.map((c) => (
           <section key={c.id} aria-labelledby={`sg-${c.slug}`}>
             <div className="mb-4 flex items-end justify-between"><h2 id={`sg-${c.slug}`} className="font-serif text-3xl text-wine">{c.name}</h2><Link href={`/c/${c.slug}`} className="text-sm underline underline-offset-4">Shop {c.name}</Link></div>
             <SizeGuideTable guide={c.size_guide!} />
